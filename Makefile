@@ -8,7 +8,11 @@ endif
 include $(DEVKITPPC)/wii_rules
 
 #---------------------------------------------------------------------------------
-# Nombre del archivo de salida y carpetas
+# TARGET is the name of the output
+# BUILD is the directory where object files & intermediate files will be placed
+# SOURCES is a list of directories containing source code
+# DATA is a list of directories containing data files
+# INCLUDES is a list of directories containing header files
 #---------------------------------------------------------------------------------
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
@@ -17,15 +21,17 @@ DATA		:=	data
 INCLUDES	:=	include
 
 #---------------------------------------------------------------------------------
-# Opciones de compilación y librerías
+# options for code generation
 #---------------------------------------------------------------------------------
-CFLAGS		= -g -O2 -Wall $(MACHDEP) $(INCLUDE)
-CXXFLAGS	= $(CFLAGS)
-LDFLAGS		= -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
+ARCH		:=	-mrvl -mcpu=750 -meabi -mhard-float
 
-LIBS		:= -lwiiuse -lbte -logc -lm
+CFLAGS		=	-g -O2 -Wall $(ARCH) $(INCLUDE)
+CXXFLAGS	=	$(CFLAGS) -fno-rtti -fno-exceptions
+LDFLAGS		=	-g $(ARCH) -Wl,-Map,$(notdir $@).map
 
-LIBDIRS		:= $(PORTLIBS) /opt/devkitpro/libogc
+LIBS		:=	-lwiiuse -lbte -logc -lm
+
+LIBDIRS		:=	$(PORTLIBS) $(LIBOGC)
 
 #---------------------------------------------------------------------------------
 ifneq ($(BUILD),$(notdir $(CURDIR)))
@@ -38,14 +44,17 @@ export DEPSDIR	:=	$(CURDIR)/$(BUILD)
 
 CFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 CPPFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+SFILES		:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 
-export OFILES	:=	$(CPPFILES:.cpp=.o) $(CFILES:.c=.o)
+export OFILES	:=	$(addsuffix .o,$(SFILES)) $(CPPFILES:.cpp=.o) $(CFILES:.c=.o)
 
 export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 					$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
 					-I$(CURDIR)/$(BUILD)
 
 export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
+
+export LDFLAGS	:=	$(LDFLAGS) $(LIBPATHS) $(LIBS)
 
 .PHONY: $(BUILD) clean all
 
