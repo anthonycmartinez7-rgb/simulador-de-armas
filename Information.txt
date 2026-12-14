@@ -1,0 +1,82 @@
+////////////////////////////////////////// ENGLISH //////////////////////////////////////////////
+
+Hello! Welcome to the OptiCraft Project!
+A version of Minecraft optimized for low-end computers.
+The project was started in 2021 by me, OptiJuegos.
+
+========================================================================================================================================================================================================================
+
+FREQUENTLY ASKED QUESTIONS ABOUT THE MODIFICATION:
+
+1 – How do I start the game?
+Simply open the “.bat” or “.exe” file for the modification you want to use.
+When the launcher starts, you’ll likely see a “Player name” field — just enter your nickname and press Enter.
+
+========================================================================================================================================================================================================================
+
+2 – What does “OpenGL Mesa” mean?
+The “OpenGL Mesa” option uses your CPU as a graphics processor to run the game.
+This is very useful if your graphics card is not compatible or if you don’t have the proper drivers installed.
+
+========================================================================================================================================================================================================================
+
+3 – How do I change my skin?
+To change your skin, you can use the texture pack Offline Skin Changer
+(https://www.planetminecraft.com/texture-pack/offline-skin-changer-for-minecraft/)
+It works with all versions of OptiCraft.
+
+========================================================================================================================================================================================================================
+
+4 – Why won’t the game start?
+There are several possible reasons why the game might not start:
+Your graphics card drivers may be outdated or incompatible. Try running the game in “OpenGL” mode.
+Your antivirus might be blocking the game’s execution or has deleted some required files. If that’s the case, try disabling it temporarily and extracting the game again.
+These are the most common causes, though there are others (but they’re quite rare).
+
+========================================================================================================================================================================================================================
+
+5 – How do I apply the optimization mods?
+To apply the mods, go to the “Optimization MODS” folder.
+Then, depending on your game version, select all the mods inside and copy them to “mcdata/mods”.
+Start the game — and that’s it!
+
+////////////////////////////////////////// SPANISH //////////////////////////////////////////////
+
+Hola! Bienvenido al proyecto de OptiCraft! Un Minecraft optimizado para computadoras de bajos requisitos.
+El proyecto fue iniciado en 2021 por mi, OptiJuegos
+
+========================================================================================================================================================================================================================
+
+PREGUNTAS FRECUENTES SOBRE LA MODIFICACION:
+
+1-¿Como inicio el Juego?
+Simplemente, tienes que abrir el archivo ".bat" o ".exe" con la modificacion que quieras usar.
+Cuando lo inicies seguramente te aparezca un apartado de "Player name", alli tienes que poner tu Nick y presionar enter.
+
+========================================================================================================================================================================================================================
+
+2-¿Que significa "OpenGL Mesa"?
+La opción "OpenGL Mesa" utiliza tu procesador como tarjeta gráfica para iniciar el juego. 
+Esto es muy útil si tu tarjeta gráfica no es compatible o si no tienes los controladores instalados.
+
+=====================================================================================================================================================================================================================
+
+3-¿Cómo cambio mi skin?
+Para cambiar tu skin, puedes utilizar el paquete de texturas Offline Skin Changer (https://www.planetminecraft.com/texture-pack/offline-skin-changer-for-minecraft/). Este funciona para todas las versiones de OptiCraft.
+
+========================================================================================================================================================================================================================
+
+4-¿Por que el juego no me inicia?
+Es posible que no te inicie por varios de estos motivos:
+
+*Que los drivers de tu tarjeta grafica no esten actualizados y no puedan abrir el juego. Prueba ejecutar el modo "OpenGL"
+*Que tu antivirus este bloqueando la ejecucion del juego y haya eliminado algunos archivos necesarios para abrirlos. Si es asi intenta deshabilitarlo y descomprimir el juego de nuevo
+
+Esta son las principales, hay mas pero son muy raras
+
+========================================================================================================================================================================================================================
+
+5-¿Como aplico los mods de optimizacion?
+Para aplicar los mods tienes que ir a la carpeta de "Optimization MODS"
+Luego, segun tu version del juego. Selecciona todos los mods de la carpeta y copialos a "mcdata, mods"
+Inicia el juego y listo!
