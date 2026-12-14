@@ -28,7 +28,7 @@ typedef struct {
     int y;
     int rot;       // 0 = horizontal, 1 = vertical
     int acoplada;  // 0 = suelta, 1 = unida automáticamente al conjunto
-    u8 *tex_h;     // Buffer I8 (8 bits por píxel: 0 = negro, 255 = blanco)
+    u8 *tex_h;     // Buffer I8 (0 = negro, 255 = blanco)
     u8 *tex_v;     // Buffer I8 rotado 90°
     GXTexObj tobj_h;
     GXTexObj tobj_v;
@@ -211,37 +211,42 @@ static void GetObjetivoPieza(int idx, int base_x, int base_y, int *ox, int *oy) 
 }
 
 static void SortearPosicionesAleatorias(int screen_w, int screen_h) {
+    int safe_left = 36;
+    int safe_right = screen_w - 155;
+    int safe_top = 68;
+    int safe_bottom = screen_h - 42;
+
     for (int i = 0; i < NUM_PIEZAS; i++) {
         int pw, ph;
         piezas[i].rot = 0;
         piezas[i].acoplada = 0;
         GetPiezaSize(&piezas[i], &pw, &ph);
 
-        int min_x = 30;
-        int max_x = screen_w - pw - 140;
-        int min_y = 70;
-        int max_y = screen_h - ph - 30;
-        if (max_x < min_x + 20) max_x = min_x + 20;
-        if (max_y < min_y + 20) max_y = min_y + 20;
+        int max_x = safe_right - pw;
+        int max_y = safe_bottom - ph;
+        if (max_x < safe_left + 10) max_x = safe_left + 10;
+        if (max_y < safe_top + 10) max_y = safe_top + 10;
 
-        piezas[i].x = min_x + (rand() % (max_x - min_x + 1));
-        piezas[i].y = min_y + (rand() % (max_y - min_y + 1));
+        piezas[i].x = safe_left + (rand() % (max_x - safe_left + 1));
+        piezas[i].y = safe_top + (rand() % (max_y - safe_top + 1));
     }
 }
 
+// Primitivas GX 2D en blanco y negro puro
 static void GX_DrawQuadBN(float x, float y, float w, float h, u8 shade) {
+    u32 rgba = (shade << 24) | (shade << 16) | (shade << 8) | 0xFF;
     GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
         GX_Position2f32(x, y);
-        GX_Color1u32((shade << 24) | (shade << 16) | (shade << 8) | 0xFF);
+        GX_Color1u32(rgba);
 
         GX_Position2f32(x + w, y);
-        GX_Color1u32((shade << 24) | (shade << 16) | (shade << 8) | 0xFF);
+        GX_Color1u32(rgba);
 
         GX_Position2f32(x + w, y + h);
-        GX_Color1u32((shade << 24) | (shade << 16) | (shade << 8) | 0xFF);
+        GX_Color1u32(rgba);
 
         GX_Position2f32(x, y + h);
-        GX_Color1u32((shade << 24) | (shade << 16) | (shade << 8) | 0xFF);
+        GX_Color1u32(rgba);
     GX_End();
 }
 
@@ -250,6 +255,68 @@ static void GX_DrawRectOutlineBN(float x, float y, float w, float h, float t, u8
     GX_DrawQuadBN(x, y + h - t, w, t, shade);
     GX_DrawQuadBN(x, y, t, h, shade);
     GX_DrawQuadBN(x + w - t, y, t, h, shade);
+}
+
+// Mini fuente bitmap 5x7 dibujada con quads GX (evita cortes de consola y overscan)
+static const u8 FONT5X7[128][7] = {
+    ['0'] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},
+    ['1'] = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
+    ['2'] = {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F},
+    ['3'] = {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E},
+    ['4'] = {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02},
+    ['5'] = {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},
+    ['6'] = {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E},
+    ['7'] = {0x1F,0x01,0x02,0x04,0x08,0x08,0x08},
+    ['8'] = {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E},
+    ['9'] = {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C},
+    [':'] = {0x00,0x04,0x04,0x00,0x04,0x04,0x00},
+    ['/'] = {0x01,0x02,0x02,0x04,0x08,0x08,0x10},
+    ['-'] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00},
+    ['!'] = {0x04,0x04,0x04,0x04,0x04,0x00,0x04},
+    [' '] = {0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+    ['A'] = {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11},
+    ['B'] = {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E},
+    ['C'] = {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E},
+    ['D'] = {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C},
+    ['E'] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F},
+    ['F'] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},
+    ['G'] = {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F},
+    ['H'] = {0x11,0x11,0x11,0x1F,0x11,0x11,0x11},
+    ['I'] = {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E},
+    ['J'] = {0x07,0x02,0x02,0x02,0x12,0x12,0x0C},
+    ['K'] = {0x11,0x12,0x14,0x18,0x14,0x12,0x11},
+    ['L'] = {0x10,0x10,0x10,0x10,0x10,0x10,0x1F},
+    ['M'] = {0x11,0x1B,0x15,0x15,0x11,0x11,0x11},
+    ['N'] = {0x11,0x19,0x15,0x13,0x11,0x11,0x11},
+    ['O'] = {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E},
+    ['P'] = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10},
+    ['Q'] = {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D},
+    ['R'] = {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11},
+    ['S'] = {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E},
+    ['T'] = {0x1F,0x04,0x04,0x04,0x04,0x04,0x04},
+    ['U'] = {0x11,0x11,0x11,0x11,0x11,0x11,0x0E},
+    ['V'] = {0x11,0x11,0x11,0x11,0x11,0x0A,0x04},
+    ['W'] = {0x11,0x11,0x11,0x15,0x15,0x1B,0x11},
+    ['X'] = {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11},
+    ['Y'] = {0x11,0x11,0x0A,0x04,0x04,0x04,0x04},
+    ['Z'] = {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F},
+};
+
+static void GX_DrawTextBN(float x, float y, float scale, const char *txt, u8 shade) {
+    float step = 6.0f * scale;
+    for (int i = 0; txt[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)txt[i];
+        if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A');
+        const u8 *glyph = (c < 128) ? FONT5X7[c] : FONT5X7[' '];
+        for (int r = 0; r < 7; r++) {
+            u8 row = glyph[r];
+            for (int col = 0; col < 5; col++) {
+                if (row & (1 << (4 - col))) {
+                    GX_DrawQuadBN(x + i * step + col * scale, y + r * scale, scale, scale, shade);
+                }
+            }
+        }
+    }
 }
 
 static void GX_DrawPiezaSprite(Pieza *p) {
@@ -325,7 +392,6 @@ int main(int argc, char **argv) {
     int screen_h = rmode->efbHeight;
 
     xfb = MEM_K0_TO_K1(SYS_AllocateFramebuffer(rmode));
-    console_init(xfb, 20, 12, screen_w, 44, screen_w * 2);
 
     VIDEO_Configure(rmode);
     VIDEO_SetNextFramebuffer(xfb);
@@ -355,8 +421,8 @@ int main(int argc, char **argv) {
 
     int entrega_w = 112;
     int entrega_h = 112;
-    int entrega_x = screen_w - entrega_w - 16;
-    int entrega_y = (screen_h - entrega_h) / 2 + 10;
+    int entrega_x = screen_w - entrega_w - 24;
+    int entrega_y = (screen_h - entrega_h) / 2 + 12;
 
     ir_t ir;
 
@@ -372,8 +438,8 @@ int main(int argc, char **argv) {
         GX_Setup2D(screen_w, screen_h);
 
         if (en_menu) {
-            int b1_x = (screen_w / 2) - 120, b1_y = 175, b1_w = 240, b1_h = 46;
-            int b2_x = (screen_w / 2) - 120, b2_y = 240, b2_w = 240, b2_h = 46;
+            int b1_x = (screen_w / 2) - 135, b1_y = 175, b1_w = 270, b1_h = 46;
+            int b2_x = (screen_w / 2) - 135, b2_y = 240, b2_w = 270, b2_h = 46;
 
             if (pressed & (WPAD_BUTTON_UP | WPAD_BUTTON_DOWN)) {
                 opcion_menu = !opcion_menu;
@@ -383,19 +449,19 @@ int main(int argc, char **argv) {
                 if (cx >= b1_x && cx <= b1_x + b1_w && cy >= b1_y && cy <= b1_y + b1_h) opcion_menu = 0;
                 else if (cx >= b2_x && cx <= b2_x + b2_w && cy >= b2_y && cy <= b2_y + b2_h) opcion_menu = 1;
             }
-            if (pressed & WPAD_BUTTON_A) {
-                if (opcion_menu == 0) {
-                    en_menu = 0;
-                    arma_completa = 0;
-                    pieza_agarrada = -1;
-                    SortearPosicionesAleatorias(screen_w, screen_h);
-                } else {
-                    exit(0);
-                }
+
+            if ((pressed & WPAD_BUTTON_1) ||
+                ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS | WPAD_BUTTON_START)) && opcion_menu == 0)) {
+                en_menu = 0;
+                arma_completa = 0;
+                pieza_agarrada = -1;
+                SortearPosicionesAleatorias(screen_w, screen_h);
+            } else if ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS | WPAD_BUTTON_START)) && opcion_menu == 1) {
+                exit(0);
             }
 
             GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 0);
-            GX_DrawRectOutlineBN(10, 10, (float)(screen_w - 20), (float)(screen_h - 20), 3, 255);
+            GX_DrawRectOutlineBN(18, 18, (float)(screen_w - 36), (float)(screen_h - 36), 3, 255);
 
             GX_DrawQuadBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, (opcion_menu == 0) ? 255 : 0);
             GX_DrawRectOutlineBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, 3, 255);
@@ -403,17 +469,15 @@ int main(int argc, char **argv) {
             GX_DrawQuadBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, (opcion_menu == 1) ? 255 : 0);
             GX_DrawRectOutlineBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, 3, 255);
 
+            GX_DrawTextBN((float)(screen_w / 2) - 165, 85.0f, 3.0f, "TALLER DE ARMAS B&N", 255);
+            GX_DrawTextBN((float)b1_x + 26.0f, (float)b1_y + 13.0f, 3.0f, "ENTRAR", (opcion_menu == 0) ? 0 : 255);
+            GX_DrawTextBN((float)b2_x + 68.0f, (float)b2_y + 13.0f, 3.0f, "SALIR",  (opcion_menu == 1) ? 0 : 255);
+            GX_DrawTextBN(36.0f, (float)(screen_h - 46), 2.0f, "A / + / 1 : ENTRAR   CRUCETA : ELEGIR   HOME : SALIR", 255);
+
             if (ir.valid) {
                 GX_DrawQuadBN(ir.x - 8, ir.y - 2, 16, 4, 255);
                 GX_DrawQuadBN(ir.x - 2, ir.y - 8, 4, 16, 255);
             }
-
-            printf("\x1b[4;14H");
-            printf("ENSAMBLADOR DE ARMAS - MESA B&N\n");
-            printf("\x1b[13;22H");
-            printf("%s INICIAR ENSAMBLAJE %s\n", opcion_menu == 0 ? ">" : " ", opcion_menu == 0 ? "<" : " ");
-            printf("\x1b[18;27H");
-            printf("%s SALIR %s\n", opcion_menu == 1 ? ">" : " ", opcion_menu == 1 ? "<" : " ");
 
             GX_CopyDisp(xfb, GX_TRUE);
             GX_DrawDone();
@@ -475,10 +539,10 @@ int main(int argc, char **argv) {
                     if (piezas[PIEZA_REC_INF].acoplada) {
                         GetObjetivoPieza(pieza_agarrada, piezas[PIEZA_REC_INF].x, piezas[PIEZA_REC_INF].y, &ox, &oy);
                     } else {
-                        ox = (screen_w / 2) - 70;
-                        oy = (screen_h / 2) + 10;
+                        ox = (screen_w / 2) - 85;
+                        oy = (screen_h / 2) + 12;
                     }
-                    if (abs(piezas[pieza_agarrada].x - ox) <= 22 && abs(piezas[pieza_agarrada].y - oy) <= 22) {
+                    if (abs(piezas[pieza_agarrada].x - ox) <= 24 && abs(piezas[pieza_agarrada].y - oy) <= 24) {
                         piezas[pieza_agarrada].x = ox;
                         piezas[pieza_agarrada].y = oy;
                         piezas[pieza_agarrada].acoplada = 1;
@@ -510,28 +574,28 @@ int main(int argc, char **argv) {
             arma_completa = 1;
         }
 
+        // --- MESA DE TRABAJO EN BLANCO Y NEGRO ---
         GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 0);
-        GX_DrawRectOutlineBN(6, 6, (float)(screen_w - 12), (float)(screen_h - 12), 3, 255);
-        GX_DrawQuadBN(6, 52, (float)(screen_w - 12), 2, 255);
-        GX_DrawQuadBN(18, (float)(screen_h - 18), (float)(screen_w - 36), 2, 255);
-        for (int rx = 18; rx <= screen_w - 18; rx += 24) {
-            GX_DrawQuadBN((float)rx, (float)(screen_h - 24), 2, 6, 255);
+        GX_DrawRectOutlineBN(18, 18, (float)(screen_w - 36), (float)(screen_h - 36), 3, 255);
+        GX_DrawQuadBN(18, 56, (float)(screen_w - 36), 2, 255);
+
+        // Regla inferior
+        GX_DrawQuadBN(28, (float)(screen_h - 28), (float)(screen_w - 56), 2, 255);
+        for (int rx = 28; rx <= screen_w - 28; rx += 24) {
+            GX_DrawQuadBN((float)rx, (float)(screen_h - 34), 2, 6, 255);
         }
 
+        // Zona de Entrega
         GX_DrawRectOutlineBN((float)entrega_x, (float)entrega_y, (float)entrega_w, (float)entrega_h,
                              arma_completa ? 4 : 2, 255);
+        GX_DrawTextBN((float)entrega_x + 14.0f, (float)entrega_y + 10.0f, 2.0f, "ENTREGA", 255);
         if (arma_completa) {
-            GX_DrawQuadBN((float)(entrega_x - 6), (float)(entrega_y - 6), 18, 4, 255);
-            GX_DrawQuadBN((float)(entrega_x - 6), (float)(entrega_y - 6), 4, 18, 255);
-            GX_DrawQuadBN((float)(entrega_x + entrega_w - 12), (float)(entrega_y + entrega_h + 2), 18, 4, 255);
-            GX_DrawQuadBN((float)(entrega_x + entrega_w + 2), (float)(entrega_y + entrega_h - 12), 4, 18, 255);
+            GX_DrawTextBN((float)entrega_x + 14.0f, (float)entrega_y + 34.0f, 2.0f, "LISTA!", 255);
         }
 
         for (int i = 0; i < NUM_PIEZAS; i++) {
             GX_DrawPiezaSprite(&piezas[i]);
             if (piezas[i].acoplada) {
-                int pw, ph;
-                GetPiezaSize(&piezas[i], &pw, &ph);
                 GX_DrawQuadBN((float)(piezas[i].x + 2), (float)(piezas[i].y + 2), 4, 4, 255);
             }
         }
@@ -541,13 +605,15 @@ int main(int argc, char **argv) {
             GX_DrawQuadBN(ir.x - 2, ir.y - 9, 4, 18, 255);
         }
 
-        printf("\x1b[1;2H");
-        printf("PIEZAS UNIDAS: %d/%d | ENTREGAS: %d | A: MOVER | B: ROTAR\n", unidas, NUM_PIEZAS, armas_entregadas);
-        printf("\x1b[2;2H");
+        char hud[96];
+        snprintf(hud, sizeof(hud), "UNIDAS: %d/%d   ENTREGAS: %d   A:MOVER  B:ROTAR",
+                 unidas, NUM_PIEZAS, armas_entregadas);
+        GX_DrawTextBN(28.0f, 28.0f, 2.0f, hud, 255);
+
         if (arma_completa) {
-            printf("ARMA COMPLETA! LLEVALA A LA ZONA DERECHA Y SUELTA.\n");
+            GX_DrawTextBN(28.0f, 42.0f, 1.5f, "ARMA COMPLETA! LLEVALA A ENTREGA Y SUELTA A", 255);
         } else {
-            printf("ACERCA LAS PIEZAS EN HORIZONTAL PARA ACOPLARLAS.\n");
+            GX_DrawTextBN(28.0f, 42.0f, 1.5f, "ACERCA LAS PIEZAS EN HORIZONTAL PARA ACOPLARLAS", 255);
         }
 
         GX_CopyDisp(xfb, GX_TRUE);
