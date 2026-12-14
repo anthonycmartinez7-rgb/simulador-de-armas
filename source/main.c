@@ -232,7 +232,6 @@ static void SortearPosicionesAleatorias(int screen_w, int screen_h) {
     }
 }
 
-// Primitivas GX 2D en blanco y negro puro
 static void GX_DrawQuadBN(float x, float y, float w, float h, u8 shade) {
     u32 rgba = (shade << 24) | (shade << 16) | (shade << 8) | 0xFF;
     GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
@@ -257,7 +256,6 @@ static void GX_DrawRectOutlineBN(float x, float y, float w, float h, float t, u8
     GX_DrawQuadBN(x + w - t, y, t, h, shade);
 }
 
-// Mini fuente bitmap 5x7 dibujada con quads GX (evita cortes de consola y overscan)
 static const u8 FONT5X7[128][7] = {
     ['0'] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},
     ['1'] = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
@@ -273,6 +271,11 @@ static const u8 FONT5X7[128][7] = {
     ['/'] = {0x01,0x02,0x02,0x04,0x08,0x08,0x10},
     ['-'] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00},
     ['!'] = {0x04,0x04,0x04,0x04,0x04,0x00,0x04},
+    ['['] = {0x1E,0x10,0x10,0x10,0x10,0x10,0x1E},
+    [']'] = {0x0F,0x01,0x01,0x01,0x01,0x01,0x0F},
+    ['>'] = {0x10,0x08,0x04,0x02,0x04,0x08,0x10},
+    ['<'] = {0x02,0x04,0x08,0x10,0x08,0x04,0x02},
+    ['+'] = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},
     [' '] = {0x00,0x00,0x00,0x00,0x00,0x00,0x00},
     ['A'] = {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11},
     ['B'] = {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E},
@@ -433,13 +436,13 @@ int main(int argc, char **argv) {
         u32 pressed = WPAD_ButtonsDown(WPAD_CHAN_0);
         u32 held = WPAD_ButtonsHeld(WPAD_CHAN_0);
 
-        if (pressed & WPAD_BUTTON_HOME) exit(0);
+        if (!en_menu && (pressed & WPAD_BUTTON_HOME)) exit(0);
 
         GX_Setup2D(screen_w, screen_h);
 
         if (en_menu) {
-            int b1_x = (screen_w / 2) - 135, b1_y = 175, b1_w = 270, b1_h = 46;
-            int b2_x = (screen_w / 2) - 135, b2_y = 240, b2_w = 270, b2_h = 46;
+            int b1_x = 46, b1_y = 178, b1_w = 310, b1_h = 52;
+            int b2_x = 46, b2_y = 248, b2_w = 310, b2_h = 52;
 
             if (pressed & (WPAD_BUTTON_UP | WPAD_BUTTON_DOWN)) {
                 opcion_menu = !opcion_menu;
@@ -451,28 +454,62 @@ int main(int argc, char **argv) {
             }
 
             if ((pressed & WPAD_BUTTON_1) ||
-                ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS | WPAD_BUTTON_START)) && opcion_menu == 0)) {
+                ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS)) && opcion_menu == 0)) {
                 en_menu = 0;
                 arma_completa = 0;
                 pieza_agarrada = -1;
                 SortearPosicionesAleatorias(screen_w, screen_h);
-            } else if ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS | WPAD_BUTTON_START)) && opcion_menu == 1) {
+            } else if ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS | WPAD_BUTTON_HOME)) && opcion_menu == 1) {
                 exit(0);
             }
 
+            // Fondo negro puro y marco principal de taller
             GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 0);
             GX_DrawRectOutlineBN(18, 18, (float)(screen_w - 36), (float)(screen_h - 36), 3, 255);
+            GX_DrawRectOutlineBN(24, 24, (float)(screen_w - 48), (float)(screen_h - 48), 1, 255);
 
-            GX_DrawQuadBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, (opcion_menu == 0) ? 255 : 0);
+            // Cabecera con nombre del menú y línea separadora
+            GX_DrawQuadBN(36, 42, (float)(screen_w - 72), 68, 0);
+            GX_DrawRectOutlineBN(36, 42, (float)(screen_w - 72), 68, 2, 255);
+            GX_DrawTextBN(52.0f, 54.0f, 3.0f, "BANCO DE ARMERIA", 255);
+            GX_DrawTextBN(52.0f, 84.0f, 2.0f, "MENU PRINCIPAL // ENSAMBLAJE B-N", 255);
+
+            // Panel decorativo lateral derecho con esquema geométrico de piezas
+            int px = screen_w - 224, py = 132, pw = 172, ph = 188;
+            GX_DrawRectOutlineBN((float)px, (float)py, (float)pw, (float)ph, 2, 255);
+            GX_DrawTextBN((float)px + 14.0f, (float)py + 12.0f, 2.0f, "MODULOS: 05", 255);
+            GX_DrawQuadBN((float)px + 14.0f, (float)py + 32.0f, (float)(pw - 28), 2, 255);
+            // Silueta técnica decorativa
+            GX_DrawRectOutlineBN((float)px + 26.0f, (float)py + 56.0f, 84.0f, 22.0f, 2, 255);
+            GX_DrawQuadBN((float)px + 110.0f, (float)py + 62.0f, 32.0f, 8.0f, 255);
+            GX_DrawQuadBN((float)px + 38.0f, (float)py + 78.0f, 18.0f, 22.0f, 255);
+            GX_DrawRectOutlineBN((float)px + 14.0f, (float)py + 124.0f, (float)(pw - 28), 44.0f, 1, 255);
+            GX_DrawTextBN((float)px + 22.0f, (float)py + 134.0f, 1.5f, "ESTADO: LISTO", 255);
+            GX_DrawTextBN((float)px + 22.0f, (float)py + 148.0f, 1.5f, "MODO: B&N PURO", 255);
+
+            // Opcion 1: INICIAR ENSAMBLAJE (marco doble y barra lateral cuando está activa)
+            u8 b1_fill = (opcion_menu == 0) ? 255 : 0;
+            u8 b1_txt  = (opcion_menu == 0) ? 0 : 255;
+            GX_DrawQuadBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, b1_fill);
             GX_DrawRectOutlineBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, 3, 255);
+            if (opcion_menu == 0) {
+                GX_DrawQuadBN((float)(b1_x - 10), (float)b1_y, 6.0f, (float)b1_h, 255);
+            }
+            GX_DrawTextBN((float)b1_x + 14.0f, (float)b1_y + 15.0f, 2.5f,
+                          opcion_menu == 0 ? ">> 01. ENSAMBLAR <<" : "   01. ENSAMBLAR", b1_txt);
 
-            GX_DrawQuadBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, (opcion_menu == 1) ? 255 : 0);
-            GX_DrawRectOutlineBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, 3, 255);
+            // Opcion 2: SALIR (diferenciada con borde punteado/escalonado y etiqueta distinta)
+            u8 b2_fill = (opcion_menu == 1) ? 255 : 0;
+            u8 b2_txt  = (opcion_menu == 1) ? 0 : 255;
+            GX_DrawQuadBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, b2_fill);
+            GX_DrawRectOutlineBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, 2, 255);
+            if (opcion_menu == 1) {
+                GX_DrawQuadBN((float)(b2_x - 10), (float)b2_y, 6.0f, (float)b2_h, 255);
+            }
+            GX_DrawTextBN((float)b2_x + 14.0f, (float)b2_y + 15.0f, 2.5f,
+                          opcion_menu == 1 ? ">> 02. SALIR <<" : "   02. SALIR", b2_txt);
 
-            GX_DrawTextBN((float)(screen_w / 2) - 165, 85.0f, 3.0f, "TALLER DE ARMAS B&N", 255);
-            GX_DrawTextBN((float)b1_x + 26.0f, (float)b1_y + 13.0f, 3.0f, "ENTRAR", (opcion_menu == 0) ? 0 : 255);
-            GX_DrawTextBN((float)b2_x + 68.0f, (float)b2_y + 13.0f, 3.0f, "SALIR",  (opcion_menu == 1) ? 0 : 255);
-            GX_DrawTextBN(36.0f, (float)(screen_h - 46), 2.0f, "A / + / 1 : ENTRAR   CRUCETA : ELEGIR   HOME : SALIR", 255);
+            GX_DrawTextBN(36.0f, (float)(screen_h - 46), 2.0f, "A / + / 1 : CONFIRMAR   CRUCETA / PUNTERO : ELEGIR", 255);
 
             if (ir.valid) {
                 GX_DrawQuadBN(ir.x - 8, ir.y - 2, 16, 4, 255);
@@ -574,18 +611,15 @@ int main(int argc, char **argv) {
             arma_completa = 1;
         }
 
-        // --- MESA DE TRABAJO EN BLANCO Y NEGRO ---
         GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 0);
         GX_DrawRectOutlineBN(18, 18, (float)(screen_w - 36), (float)(screen_h - 36), 3, 255);
         GX_DrawQuadBN(18, 56, (float)(screen_w - 36), 2, 255);
 
-        // Regla inferior
         GX_DrawQuadBN(28, (float)(screen_h - 28), (float)(screen_w - 56), 2, 255);
         for (int rx = 28; rx <= screen_w - 28; rx += 24) {
             GX_DrawQuadBN((float)rx, (float)(screen_h - 34), 2, 6, 255);
         }
 
-        // Zona de Entrega
         GX_DrawRectOutlineBN((float)entrega_x, (float)entrega_y, (float)entrega_w, (float)entrega_h,
                              arma_completa ? 4 : 2, 255);
         GX_DrawTextBN((float)entrega_x + 14.0f, (float)entrega_y + 10.0f, 2.0f, "ENTREGA", 255);
