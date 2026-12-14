@@ -28,152 +28,9 @@ typedef struct {
     int y;
     int rot;       // 0 = horizontal, 1 = vertical
     int acoplada;  // 0 = suelta, 1 = unida automáticamente al conjunto
-    u8 *tex_h;     // Buffer I8 (0 = negro, 255 = blanco)
-    u8 *tex_v;     // Buffer I8 rotado 90°
-    GXTexObj tobj_h;
-    GXTexObj tobj_v;
 } Pieza;
 
 static Pieza piezas[NUM_PIEZAS];
-
-static u8 *AllocAligned32(int size) {
-    int aligned = (size + 31) & ~31;
-    u8 *ptr = (u8 *)memalign(32, aligned);
-    if (ptr) memset(ptr, 0, aligned);
-    return ptr;
-}
-
-static void RotarI8_90(const u8 *src, u8 *dst, int w, int h) {
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            int nx = h - 1 - y;
-            int ny = x;
-            dst[ny * h + nx] = src[y * w + x];
-        }
-    }
-}
-
-static void SetPx(u8 *buf, int w, int h, int x, int y, u8 val) {
-    if (x < 0 || x >= w || y < 0 || y >= h) return;
-    buf[y * w + x] = val;
-}
-
-static void FillRectI8(u8 *buf, int w, int h, int x, int y, int rw, int rh, u8 val) {
-    for (int py = 0; py < rh; py++) {
-        for (int px = 0; px < rw; px++) {
-            SetPx(buf, w, h, x + px, y + py, val);
-        }
-    }
-}
-
-static void BorderI8(u8 *buf, int w, int h, int x, int y, int rw, int rh, int t, u8 val) {
-    FillRectI8(buf, w, h, x, y, rw, t, val);
-    FillRectI8(buf, w, h, x, y + rh - t, rw, t, val);
-    FillRectI8(buf, w, h, x, y, t, rh, val);
-    FillRectI8(buf, w, h, x + rw - t, y, t, rh, val);
-}
-
-static void GenerarTexturasPiezas(void) {
-    // 0: Receptor Inferior (96x32)
-    piezas[PIEZA_REC_INF].w = 96;
-    piezas[PIEZA_REC_INF].h = 32;
-    piezas[PIEZA_REC_INF].tex_h = AllocAligned32(96 * 32);
-    piezas[PIEZA_REC_INF].tex_v = AllocAligned32(32 * 96);
-    {
-        u8 *b = piezas[PIEZA_REC_INF].tex_h;
-        int w = 96, h = 32;
-        BorderI8(b, w, h, 2, 2, w - 4, 16, 2, 255);
-        for (int i = 0; i < 12; i++) {
-            FillRectI8(b, w, h, 22 - (i / 3), 18 + i, 12, 1, 255);
-            BorderI8(b, w, h, 22 - (i / 3), 18 + i, 12, 1, 1, 255);
-        }
-        FillRectI8(b, w, h, 19, 29, 12, 2, 255);
-        BorderI8(b, w, h, 36, 18, 18, 10, 2, 255);
-        FillRectI8(b, w, h, 43, 20, 2, 6, 255);
-        FillRectI8(b, w, h, 12, 8, 4, 4, 255);
-        FillRectI8(b, w, h, 80, 8, 4, 4, 255);
-        RotarI8_90(b, piezas[PIEZA_REC_INF].tex_v, w, h);
-    }
-
-    // 1: Receptor Superior (96x20)
-    piezas[PIEZA_REC_SUP].w = 96;
-    piezas[PIEZA_REC_SUP].h = 20;
-    piezas[PIEZA_REC_SUP].tex_h = AllocAligned32(96 * 20);
-    piezas[PIEZA_REC_SUP].tex_v = AllocAligned32(20 * 96);
-    {
-        u8 *b = piezas[PIEZA_REC_SUP].tex_h;
-        int w = 96, h = 20;
-        BorderI8(b, w, h, 2, 4, w - 4, h - 6, 2, 255);
-        for (int x = 14; x <= 78; x += 6) {
-            FillRectI8(b, w, h, x, 1, 3, 3, 255);
-        }
-        BorderI8(b, w, h, 38, 8, 22, 8, 2, 255);
-        FillRectI8(b, w, h, 42, 11, 14, 2, 255);
-        RotarI8_90(b, piezas[PIEZA_REC_SUP].tex_v, w, h);
-    }
-
-    // 2: Cañón (84x16)
-    piezas[PIEZA_CANON].w = 84;
-    piezas[PIEZA_CANON].h = 16;
-    piezas[PIEZA_CANON].tex_h = AllocAligned32(84 * 16);
-    piezas[PIEZA_CANON].tex_v = AllocAligned32(16 * 84);
-    {
-        u8 *b = piezas[PIEZA_CANON].tex_h;
-        int w = 84, h = 16;
-        FillRectI8(b, w, h, 0, 4, w - 10, 8, 255);
-        FillRectI8(b, w, h, 2, 6, w - 14, 4, 0);
-        FillRectI8(b, w, h, 18, 2, 4, 12, 255);
-        FillRectI8(b, w, h, 52, 2, 4, 12, 255);
-        BorderI8(b, w, h, w - 10, 2, 10, 12, 2, 255);
-        FillRectI8(b, w, h, w - 5, 4, 3, 3, 255);
-        FillRectI8(b, w, h, w - 5, 9, 3, 3, 255);
-        RotarI8_90(b, piezas[PIEZA_CANON].tex_v, w, h);
-    }
-
-    // 3: Culata (64x36)
-    piezas[PIEZA_CULATA].w = 64;
-    piezas[PIEZA_CULATA].h = 36;
-    piezas[PIEZA_CULATA].tex_h = AllocAligned32(64 * 36);
-    piezas[PIEZA_CULATA].tex_v = AllocAligned32(36 * 64);
-    {
-        u8 *b = piezas[PIEZA_CULATA].tex_h;
-        int w = 64, h = 36;
-        FillRectI8(b, w, h, w - 8, 2, 7, 32, 255);
-        FillRectI8(b, w, h, 2, 6, w - 9, 5, 255);
-        for (int x = 2; x < w - 8; x++) {
-            int y = 20 + ((x - 2) * 10) / (w - 10);
-            FillRectI8(b, w, h, x, y, 2, 4, 255);
-        }
-        FillRectI8(b, w, h, 28, 11, 4, 18, 255);
-        RotarI8_90(b, piezas[PIEZA_CULATA].tex_v, w, h);
-    }
-
-    // 4: Mira (36x22)
-    piezas[PIEZA_MIRA].w = 36;
-    piezas[PIEZA_MIRA].h = 22;
-    piezas[PIEZA_MIRA].tex_h = AllocAligned32(36 * 22);
-    piezas[PIEZA_MIRA].tex_v = AllocAligned32(22 * 36);
-    {
-        u8 *b = piezas[PIEZA_MIRA].tex_h;
-        int w = 36, h = 22;
-        FillRectI8(b, w, h, 4, h - 4, w - 8, 3, 255);
-        FillRectI8(b, w, h, 8, 12, 3, 7, 255);
-        FillRectI8(b, w, h, w - 11, 12, 3, 7, 255);
-        BorderI8(b, w, h, 2, 3, w - 4, 10, 2, 255);
-        FillRectI8(b, w, h, 14, 5, 8, 6, 255);
-        FillRectI8(b, w, h, 16, 7, 4, 2, 0);
-        RotarI8_90(b, piezas[PIEZA_MIRA].tex_v, w, h);
-    }
-
-    for (int i = 0; i < NUM_PIEZAS; i++) {
-        DCFlushRange(piezas[i].tex_h, piezas[i].w * piezas[i].h);
-        DCFlushRange(piezas[i].tex_v, piezas[i].h * piezas[i].w);
-        GX_InitTexObj(&piezas[i].tobj_h, piezas[i].tex_h, piezas[i].w, piezas[i].h,
-                      GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-        GX_InitTexObj(&piezas[i].tobj_v, piezas[i].tex_v, piezas[i].h, piezas[i].w,
-                      GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-    }
-}
 
 static void GetPiezaSize(const Pieza *p, int *out_w, int *out_h) {
     if (p->rot) {
@@ -183,6 +40,23 @@ static void GetPiezaSize(const Pieza *p, int *out_w, int *out_h) {
         *out_w = p->w;
         *out_h = p->h;
     }
+}
+
+static void InicializarTamanosPiezas(void) {
+    piezas[PIEZA_REC_INF].w = 96;
+    piezas[PIEZA_REC_INF].h = 32;
+
+    piezas[PIEZA_REC_SUP].w = 96;
+    piezas[PIEZA_REC_SUP].h = 20;
+
+    piezas[PIEZA_CANON].w = 84;
+    piezas[PIEZA_CANON].h = 16;
+
+    piezas[PIEZA_CULATA].w = 64;
+    piezas[PIEZA_CULATA].h = 36;
+
+    piezas[PIEZA_MIRA].w = 36;
+    piezas[PIEZA_MIRA].h = 22;
 }
 
 static void GetObjetivoPieza(int idx, int base_x, int base_y, int *ox, int *oy) {
@@ -212,9 +86,9 @@ static void GetObjetivoPieza(int idx, int base_x, int base_y, int *ox, int *oy) 
 
 static void SortearPosicionesAleatorias(int screen_w, int screen_h) {
     int safe_left = 36;
-    int safe_right = screen_w - 155;
-    int safe_top = 68;
-    int safe_bottom = screen_h - 42;
+    int safe_right = screen_w - 160;
+    int safe_top = 72;
+    int safe_bottom = screen_h - 46;
 
     for (int i = 0; i < NUM_PIEZAS; i++) {
         int pw, ph;
@@ -271,8 +145,6 @@ static const u8 FONT5X7[128][7] = {
     ['/'] = {0x01,0x02,0x02,0x04,0x08,0x08,0x10},
     ['-'] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00},
     ['!'] = {0x04,0x04,0x04,0x04,0x04,0x00,0x04},
-    ['['] = {0x1E,0x10,0x10,0x10,0x10,0x10,0x1E},
-    [']'] = {0x0F,0x01,0x01,0x01,0x01,0x01,0x0F},
     ['>'] = {0x10,0x08,0x04,0x02,0x04,0x08,0x10},
     ['<'] = {0x02,0x04,0x08,0x10,0x08,0x04,0x02},
     ['+'] = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},
@@ -322,36 +194,53 @@ static void GX_DrawTextBN(float x, float y, float scale, const char *txt, u8 sha
     }
 }
 
-static void GX_DrawPiezaSprite(Pieza *p) {
+// Dibuja cada pieza con geometría limpia en blanco y negro (sin texturas I8)
+static void GX_DrawPiezaGeo(int idx, const Pieza *p) {
     int pw, ph;
     GetPiezaSize(p, &pw, &ph);
+    float x = (float)p->x;
+    float y = (float)p->y;
+    float w = (float)pw;
+    float h = (float)ph;
 
-    GX_SetNumTexGens(1);
-    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
-    GX_LoadTexObj(p->rot ? &p->tobj_v : &p->tobj_h, GX_TEXMAP0);
-    GX_SetTevOp(GX_TEVSTAGE0, GX_REPLACE);
-    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GX_DrawQuadBN(x, y, w, h, 0);
+    GX_DrawRectOutlineBN(x, y, w, h, 2, 255);
 
-    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-        GX_Position2f32((float)p->x, (float)p->y);
-        GX_TexCoord2f32(0.0f, 0.0f);
+    if (!p->rot) {
+        switch (idx) {
+            case PIEZA_REC_INF:
+                GX_DrawQuadBN(x + 18.0f, y + 16.0f, 12.0f, 14.0f, 255); // Empuñadura
+                GX_DrawRectOutlineBN(x + 36.0f, y + 16.0f, 18.0f, 10.0f, 2, 255); // Guardamonte
+                GX_DrawQuadBN(x + 44.0f, y + 18.0f, 2.0f, 6.0f, 255); // Gatillo
+                break;
+            case PIEZA_REC_SUP:
+                for (float rx = x + 12.0f; rx <= x + w - 16.0f; rx += 8.0f) {
+                    GX_DrawQuadBN(rx, y - 3.0f, 4.0f, 3.0f, 255); // Riel
+                }
+                GX_DrawRectOutlineBN(x + 36.0f, y + 6.0f, 22.0f, 8.0f, 2, 255); // Ventana
+                break;
+            case PIEZA_CANON:
+                GX_DrawQuadBN(x + 16.0f, y, 4.0f, h, 255); // Anillo 1
+                GX_DrawQuadBN(x + 50.0f, y, 4.0f, h, 255); // Anillo 2
+                GX_DrawRectOutlineBN(x + w - 10.0f, y, 10.0f, h, 2, 255); // Bocacha
+                break;
+            case PIEZA_CULATA:
+                GX_DrawQuadBN(x + w - 8.0f, y, 8.0f, h, 255); // Cantonera
+                GX_DrawQuadBN(x + 26.0f, y + 2.0f, 4.0f, h - 4.0f, 255); // Travesaño
+                break;
+            case PIEZA_MIRA:
+                GX_DrawQuadBN(x + 8.0f, y + h - 6.0f, 3.0f, 6.0f, 255); // Pata izq
+                GX_DrawQuadBN(x + w - 11.0f, y + h - 6.0f, 3.0f, 6.0f, 255); // Pata der
+                GX_DrawQuadBN(x + 14.0f, y + 5.0f, 8.0f, 5.0f, 255); // Lente
+                break;
+        }
+    } else {
+        GX_DrawQuadBN(x + w * 0.5f - 1.0f, y + 4.0f, 2.0f, h - 8.0f, 255);
+    }
 
-        GX_Position2f32((float)(p->x + pw), (float)p->y);
-        GX_TexCoord2f32(1.0f, 0.0f);
-
-        GX_Position2f32((float)(p->x + pw), (float)(p->y + ph));
-        GX_TexCoord2f32(1.0f, 1.0f);
-
-        GX_Position2f32((float)p->x, (float)(p->y + ph));
-        GX_TexCoord2f32(0.0f, 1.0f);
-    GX_End();
-
-    GX_SetNumTexGens(0);
-    GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
-    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-    GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-    GX_SetVtxDesc(GX_VA_TEX0, GX_NONE);
+    if (p->acoplada) {
+        GX_DrawQuadBN(x + 3.0f, y + 3.0f, 4.0f, 4.0f, 255);
+    }
 }
 
 static void GX_Setup2D(int w, int h) {
@@ -372,9 +261,6 @@ static void GX_Setup2D(int w, int h) {
 
     GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
     GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-
-    GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XY, GX_F32, 0);
-    GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
 
     GX_SetNumChans(1);
     GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
@@ -413,7 +299,7 @@ int main(int argc, char **argv) {
     WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS_ACC_IR);
     WPAD_SetVRes(WPAD_CHAN_0, screen_w, screen_h);
 
-    GenerarTexturasPiezas();
+    InicializarTamanosPiezas();
 
     int en_menu = 1;
     int opcion_menu = 0;
@@ -463,31 +349,25 @@ int main(int argc, char **argv) {
                 exit(0);
             }
 
-            // Fondo negro puro y marco principal de taller
             GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 0);
             GX_DrawRectOutlineBN(18, 18, (float)(screen_w - 36), (float)(screen_h - 36), 3, 255);
             GX_DrawRectOutlineBN(24, 24, (float)(screen_w - 48), (float)(screen_h - 48), 1, 255);
 
-            // Cabecera con nombre del menú y línea separadora
-            GX_DrawQuadBN(36, 42, (float)(screen_w - 72), 68, 0);
             GX_DrawRectOutlineBN(36, 42, (float)(screen_w - 72), 68, 2, 255);
             GX_DrawTextBN(52.0f, 54.0f, 3.0f, "BANCO DE ARMERIA", 255);
             GX_DrawTextBN(52.0f, 84.0f, 2.0f, "MENU PRINCIPAL // ENSAMBLAJE B-N", 255);
 
-            // Panel decorativo lateral derecho con esquema geométrico de piezas
             int px = screen_w - 224, py = 132, pw = 172, ph = 188;
             GX_DrawRectOutlineBN((float)px, (float)py, (float)pw, (float)ph, 2, 255);
             GX_DrawTextBN((float)px + 14.0f, (float)py + 12.0f, 2.0f, "MODULOS: 05", 255);
             GX_DrawQuadBN((float)px + 14.0f, (float)py + 32.0f, (float)(pw - 28), 2, 255);
-            // Silueta técnica decorativa
             GX_DrawRectOutlineBN((float)px + 26.0f, (float)py + 56.0f, 84.0f, 22.0f, 2, 255);
             GX_DrawQuadBN((float)px + 110.0f, (float)py + 62.0f, 32.0f, 8.0f, 255);
             GX_DrawQuadBN((float)px + 38.0f, (float)py + 78.0f, 18.0f, 22.0f, 255);
             GX_DrawRectOutlineBN((float)px + 14.0f, (float)py + 124.0f, (float)(pw - 28), 44.0f, 1, 255);
             GX_DrawTextBN((float)px + 22.0f, (float)py + 134.0f, 1.5f, "ESTADO: LISTO", 255);
-            GX_DrawTextBN((float)px + 22.0f, (float)py + 148.0f, 1.5f, "MODO: B&N PURO", 255);
+            GX_DrawTextBN((float)px + 22.0f, (float)py + 148.0f, 1.5f, "MODO: B-N PURO", 255);
 
-            // Opcion 1: INICIAR ENSAMBLAJE (marco doble y barra lateral cuando está activa)
             u8 b1_fill = (opcion_menu == 0) ? 255 : 0;
             u8 b1_txt  = (opcion_menu == 0) ? 0 : 255;
             GX_DrawQuadBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, b1_fill);
@@ -498,7 +378,6 @@ int main(int argc, char **argv) {
             GX_DrawTextBN((float)b1_x + 14.0f, (float)b1_y + 15.0f, 2.5f,
                           opcion_menu == 0 ? ">> 01. ENSAMBLAR <<" : "   01. ENSAMBLAR", b1_txt);
 
-            // Opcion 2: SALIR (diferenciada con borde punteado/escalonado y etiqueta distinta)
             u8 b2_fill = (opcion_menu == 1) ? 255 : 0;
             u8 b2_txt  = (opcion_menu == 1) ? 0 : 255;
             GX_DrawQuadBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, b2_fill);
@@ -628,10 +507,7 @@ int main(int argc, char **argv) {
         }
 
         for (int i = 0; i < NUM_PIEZAS; i++) {
-            GX_DrawPiezaSprite(&piezas[i]);
-            if (piezas[i].acoplada) {
-                GX_DrawQuadBN((float)(piezas[i].x + 2), (float)(piezas[i].y + 2), 4, 4, 255);
-            }
+            GX_DrawPiezaGeo(i, &piezas[i]);
         }
 
         if (ir.valid) {
