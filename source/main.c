@@ -183,8 +183,7 @@ int main(int argc, char **argv) {
 
     // Posición fija del cuerpo principal en el centro de la mesa
     int cuerpo_x = (rmode->fbWidth / 2) - CUERPO_W - 10;
-    int cuerpo_y = (rmode->fbHeight / 2) - (CUERPO_H / 2);
-
+    int cuerpo_y = (rmode->xfbHeight / 2) - (CUERPO_H / 2);
     // Posición ideal de encaje justo a la derecha del cuerpo principal
     int objetivo_x = cuerpo_x + CUERPO_W - 2;
     int objetivo_y = cuerpo_y + (CUERPO_H / 2) - (CANON_H / 2);
