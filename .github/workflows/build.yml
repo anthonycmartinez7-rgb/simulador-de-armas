@@ -1,0 +1,30 @@
+name: Compilar Homebrew Wii
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitppc:latest
+
+    steps:
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: Compilar proyecto con make
+        run: make
+
+      - name: Preparar carpeta para Homebrew Channel
+        run: |
+          mkdir -p apps/taller_armas
+          cp *.dol apps/taller_armas/boot.dol
+
+      - name: Subir archivo compilado (.zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: taller-armas-wii
+          path: apps/
