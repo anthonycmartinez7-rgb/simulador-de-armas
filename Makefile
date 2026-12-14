@@ -31,7 +31,7 @@ LDFLAGS		=	-g $(ARCH) -Wl,-Map,$(notdir $@).map
 
 LIBS		:=	-lwiiuse -lbte -logc -lm
 
-LIBDIRS		:=	$(PORTLIBS) $(LIBOGC)
+LIBDIRS		:=	/opt/devkitpro/portlibs/wii /opt/devkitpro/libogc
 
 #---------------------------------------------------------------------------------
 ifneq ($(BUILD),$(notdir $(CURDIR)))
