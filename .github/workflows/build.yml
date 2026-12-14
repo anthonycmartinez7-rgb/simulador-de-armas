@@ -1,36 +1,25 @@
-name: Compilar Homebrew Wii
+name: Compilar Simulador de Armas Wii
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: devkitpro/devkitppc:latest
-
-    env:
-      DEVKITPRO: /opt/devkitpro
-      DEVKITPPC: /opt/devkitpro/devkitPPC
-
+    container: devkitpro/devkitppc:latest
     steps:
-      - name: Descargar código del repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Compilar proyecto con make
+      - name: Compilar
+        run: make
+
+      - name: Preparar carpeta para la SD
         run: |
-          source /etc/profile || true
-          make
+          mkdir -p dist/apps/simulador_armas
+          cp *.dol dist/apps/simulador_armas/boot.dol
 
-      - name: Preparar carpeta para Homebrew Channel
-        run: |
-          mkdir -p apps/taller_armas
-          cp *.dol apps/taller_armas/boot.dol
-
-      - name: Subir archivo compilado (.zip)
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: taller-armas-wii
-          path: apps/
+          name: simulador-armas-wii
+          path: dist
