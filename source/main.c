@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <malloc.h>
 #include <math.h>
 #include <gccore.h>
 #include <wiiuse/wpad.h>
@@ -72,9 +73,8 @@ static void BorderI8(u8 *buf, int w, int h, int x, int y, int rw, int rh, int t,
     FillRectI8(buf, w, h, x + rw - t, y, t, rh, val);
 }
 
-// Texturas pulidas en blanco y negro puro (0 = negro, 255 = blanco)
 static void GenerarTexturasPiezas(void) {
-    // 0: Receptor Inferior (96x32) - marco blanco, guardamonte, gatillo y empuñadura
+    // 0: Receptor Inferior (96x32)
     piezas[PIEZA_REC_INF].w = 96;
     piezas[PIEZA_REC_INF].h = 32;
     piezas[PIEZA_REC_INF].tex_h = AllocAligned32(96 * 32);
@@ -83,22 +83,19 @@ static void GenerarTexturasPiezas(void) {
         u8 *b = piezas[PIEZA_REC_INF].tex_h;
         int w = 96, h = 32;
         BorderI8(b, w, h, 2, 2, w - 4, 16, 2, 255);
-        // Empuñadura en ángulo hacia abajo/izquierda
         for (int i = 0; i < 12; i++) {
             FillRectI8(b, w, h, 22 - (i / 3), 18 + i, 12, 1, 255);
             BorderI8(b, w, h, 22 - (i / 3), 18 + i, 12, 1, 1, 255);
         }
         FillRectI8(b, w, h, 19, 29, 12, 2, 255);
-        // Guardamonte y gatillo
         BorderI8(b, w, h, 36, 18, 18, 10, 2, 255);
         FillRectI8(b, w, h, 43, 20, 2, 6, 255);
-        // Pasadores de unión
         FillRectI8(b, w, h, 12, 8, 4, 4, 255);
         FillRectI8(b, w, h, 80, 8, 4, 4, 255);
         RotarI8_90(b, piezas[PIEZA_REC_INF].tex_v, w, h);
     }
 
-    // 1: Receptor Superior (96x20) - cajón con ventana de expulsión y riel superior
+    // 1: Receptor Superior (96x20)
     piezas[PIEZA_REC_SUP].w = 96;
     piezas[PIEZA_REC_SUP].h = 20;
     piezas[PIEZA_REC_SUP].tex_h = AllocAligned32(96 * 20);
@@ -107,17 +104,15 @@ static void GenerarTexturasPiezas(void) {
         u8 *b = piezas[PIEZA_REC_SUP].tex_h;
         int w = 96, h = 20;
         BorderI8(b, w, h, 2, 4, w - 4, h - 6, 2, 255);
-        // Riel dentado arriba
         for (int x = 14; x <= 78; x += 6) {
             FillRectI8(b, w, h, x, 1, 3, 3, 255);
         }
-        // Ventana lateral de mecanismo
         BorderI8(b, w, h, 38, 8, 22, 8, 2, 255);
         FillRectI8(b, w, h, 42, 11, 14, 2, 255);
         RotarI8_90(b, piezas[PIEZA_REC_SUP].tex_v, w, h);
     }
 
-    // 2: Cañón (84x16) - tubo estriado, collarín y bocacha con ranuras
+    // 2: Cañón (84x16)
     piezas[PIEZA_CANON].w = 84;
     piezas[PIEZA_CANON].h = 16;
     piezas[PIEZA_CANON].tex_h = AllocAligned32(84 * 16);
@@ -127,17 +122,15 @@ static void GenerarTexturasPiezas(void) {
         int w = 84, h = 16;
         FillRectI8(b, w, h, 0, 4, w - 10, 8, 255);
         FillRectI8(b, w, h, 2, 6, w - 14, 4, 0);
-        // Anillos de sujeción
         FillRectI8(b, w, h, 18, 2, 4, 12, 255);
         FillRectI8(b, w, h, 52, 2, 4, 12, 255);
-        // Bocacha frontal
         BorderI8(b, w, h, w - 10, 2, 10, 12, 2, 255);
         FillRectI8(b, w, h, w - 5, 4, 3, 3, 255);
         FillRectI8(b, w, h, w - 5, 9, 3, 3, 255);
         RotarI8_90(b, piezas[PIEZA_CANON].tex_v, w, h);
     }
 
-    // 3: Culata (64x36) - estructura esquelética y cantonera trasera
+    // 3: Culata (64x36)
     piezas[PIEZA_CULATA].w = 64;
     piezas[PIEZA_CULATA].h = 36;
     piezas[PIEZA_CULATA].tex_h = AllocAligned32(64 * 36);
@@ -145,19 +138,17 @@ static void GenerarTexturasPiezas(void) {
     {
         u8 *b = piezas[PIEZA_CULATA].tex_h;
         int w = 64, h = 36;
-        // Brazo superior y brazo inferior convergentes hacia la cantonera
-        FillRectI8(b, w, h, w - 8, 2, 7, 32, 255); // Cantonera
-        FillRectI8(b, w, h, 2, 6, w - 9, 5, 255);   // Brazo superior
+        FillRectI8(b, w, h, w - 8, 2, 7, 32, 255);
+        FillRectI8(b, w, h, 2, 6, w - 9, 5, 255);
         for (int x = 2; x < w - 8; x++) {
             int y = 20 + ((x - 2) * 10) / (w - 10);
             FillRectI8(b, w, h, x, y, 2, 4, 255);
         }
-        // Travesaño central
         FillRectI8(b, w, h, 28, 11, 4, 18, 255);
         RotarI8_90(b, piezas[PIEZA_CULATA].tex_v, w, h);
     }
 
-    // 4: Mira (36x22) - base de riel, montantes y anillo óptico
+    // 4: Mira (36x22)
     piezas[PIEZA_MIRA].w = 36;
     piezas[PIEZA_MIRA].h = 22;
     piezas[PIEZA_MIRA].tex_h = AllocAligned32(36 * 22);
@@ -165,10 +156,9 @@ static void GenerarTexturasPiezas(void) {
     {
         u8 *b = piezas[PIEZA_MIRA].tex_h;
         int w = 36, h = 22;
-        FillRectI8(b, w, h, 4, h - 4, w - 8, 3, 255); // Base al riel
+        FillRectI8(b, w, h, 4, h - 4, w - 8, 3, 255);
         FillRectI8(b, w, h, 8, 12, 3, 7, 255);
         FillRectI8(b, w, h, w - 11, 12, 3, 7, 255);
-        // Cuerpo cilíndrico de la mira
         BorderI8(b, w, h, 2, 3, w - 4, 10, 2, 255);
         FillRectI8(b, w, h, 14, 5, 8, 6, 255);
         FillRectI8(b, w, h, 16, 7, 4, 2, 0);
@@ -195,9 +185,7 @@ static void GetPiezaSize(const Pieza *p, int *out_w, int *out_h) {
     }
 }
 
-// Calcula la posición objetivo de cada pieza respecto al Receptor Inferior
 static void GetObjetivoPieza(int idx, int base_x, int base_y, int *ox, int *oy) {
-    // base_x, base_y es la esquina superior izquierda del Receptor Inferior (96x32)
     switch (idx) {
         case PIEZA_REC_INF:
             *ox = base_x;
@@ -241,7 +229,6 @@ static void SortearPosicionesAleatorias(int screen_w, int screen_h) {
     }
 }
 
-// Primitivas GX 2D en blanco y negro puro
 static void GX_DrawQuadBN(float x, float y, float w, float h, u8 shade) {
     GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
         GX_Position2f32(x, y);
@@ -265,7 +252,7 @@ static void GX_DrawRectOutlineBN(float x, float y, float w, float h, float t, u8
     GX_DrawQuadBN(x + w - t, y, t, h, shade);
 }
 
-static void GX_DrawPiezaSprite(const Pieza *p) {
+static void GX_DrawPiezaSprite(Pieza *p) {
     int pw, ph;
     GetPiezaSize(p, &pw, &ph);
 
@@ -290,7 +277,6 @@ static void GX_DrawPiezaSprite(const Pieza *p) {
         GX_TexCoord2f32(0.0f, 1.0f);
     GX_End();
 
-    // Restaurar modo sin textura
     GX_SetNumTexGens(0);
     GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
     GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
@@ -367,7 +353,6 @@ int main(int argc, char **argv) {
     int arma_completa = 0;
     int armas_entregadas = 0;
 
-    // Zona de entrega en el lateral derecho de la mesa
     int entrega_w = 112;
     int entrega_h = 112;
     int entrega_x = screen_w - entrega_w - 16;
@@ -409,7 +394,6 @@ int main(int argc, char **argv) {
                 }
             }
 
-            // Fondo negro con marco blanco a pantalla completa
             GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 0);
             GX_DrawRectOutlineBN(10, 10, (float)(screen_w - 20), (float)(screen_h - 20), 3, 255);
 
@@ -431,18 +415,16 @@ int main(int argc, char **argv) {
             printf("\x1b[18;27H");
             printf("%s SALIR %s\n", opcion_menu == 1 ? ">" : " ", opcion_menu == 1 ? "<" : " ");
 
-            GX_SetCopyDisp(xfb, GX_TRUE);
+            GX_CopyDisp(xfb, GX_TRUE);
             GX_DrawDone();
             VIDEO_Flush();
             VIDEO_WaitVSync();
             continue;
         }
 
-        // --- MESA DE TRABAJO A PANTALLA COMPLETA ---
         int cx = ir.valid ? (int)ir.x : -100;
         int cy = ir.valid ? (int)ir.y : -100;
 
-        // Rotar pieza agarrada o apuntada con B
         if (pressed & WPAD_BUTTON_B) {
             if (pieza_agarrada != -1 && !piezas[pieza_agarrada].acoplada) {
                 piezas[pieza_agarrada].rot = !piezas[pieza_agarrada].rot;
@@ -459,7 +441,6 @@ int main(int argc, char **argv) {
             }
         }
 
-        // Agarrar con A
         if (ir.valid && (pressed & WPAD_BUTTON_A) && pieza_agarrada == -1) {
             for (int i = NUM_PIEZAS - 1; i >= 0; i--) {
                 int pw, ph;
@@ -474,13 +455,11 @@ int main(int argc, char **argv) {
             }
         }
 
-        // Mover pieza mientras se mantiene A
         if (pieza_agarrada != -1 && (held & WPAD_BUTTON_A) && ir.valid) {
             int dx = (cx - offset_x) - piezas[pieza_agarrada].x;
             int dy = (cy - offset_y) - piezas[pieza_agarrada].y;
 
             if (piezas[pieza_agarrada].acoplada) {
-                // Si está acoplada al conjunto, mover todas las acopladas juntas
                 for (int i = 0; i < NUM_PIEZAS; i++) {
                     if (piezas[i].acoplada) {
                         piezas[i].x += dx;
@@ -491,13 +470,11 @@ int main(int argc, char **argv) {
                 piezas[pieza_agarrada].x += dx;
                 piezas[pieza_agarrada].y += dy;
 
-                // Acople automático al acercarse a su posición objetivo en horizontal
                 if (piezas[pieza_agarrada].rot == 0) {
                     int ox, oy;
                     if (piezas[PIEZA_REC_INF].acoplada) {
                         GetObjetivoPieza(pieza_agarrada, piezas[PIEZA_REC_INF].x, piezas[PIEZA_REC_INF].y, &ox, &oy);
                     } else {
-                        // Primer punto de referencia en el centro de la mesa
                         ox = (screen_w / 2) - 70;
                         oy = (screen_h / 2) + 10;
                     }
@@ -510,7 +487,6 @@ int main(int argc, char **argv) {
                 }
             }
         } else if (!(held & WPAD_BUTTON_A) && pieza_agarrada != -1) {
-            // Al soltar sobre la zona de entrega si el arma está completa
             if (arma_completa) {
                 int pw, ph;
                 GetPiezaSize(&piezas[pieza_agarrada], &pw, &ph);
@@ -526,7 +502,6 @@ int main(int argc, char **argv) {
             pieza_agarrada = -1;
         }
 
-        // Comprobar si todas las piezas están acopladas
         int unidas = 0;
         for (int i = 0; i < NUM_PIEZAS; i++) {
             if (piezas[i].acoplada) unidas++;
@@ -535,41 +510,32 @@ int main(int argc, char **argv) {
             arma_completa = 1;
         }
 
-        // --- DIBUJAR MESA A PANTALLA COMPLETA (SOLO BLANCO Y NEGRO) ---
         GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 0);
-        // Borde exterior de la mesa
         GX_DrawRectOutlineBN(6, 6, (float)(screen_w - 12), (float)(screen_h - 12), 3, 255);
-        // Línea divisoria superior de barra de estado
         GX_DrawQuadBN(6, 52, (float)(screen_w - 12), 2, 255);
-        // Regla inferior de la mesa
         GX_DrawQuadBN(18, (float)(screen_h - 18), (float)(screen_w - 36), 2, 255);
         for (int rx = 18; rx <= screen_w - 18; rx += 24) {
             GX_DrawQuadBN((float)rx, (float)(screen_h - 24), 2, 6, 255);
         }
 
-        // Zona de Entrega a la derecha
         GX_DrawRectOutlineBN((float)entrega_x, (float)entrega_y, (float)entrega_w, (float)entrega_h,
                              arma_completa ? 4 : 2, 255);
         if (arma_completa) {
-            // Marcas de esquina destacadas cuando está lista para entregar
             GX_DrawQuadBN((float)(entrega_x - 6), (float)(entrega_y - 6), 18, 4, 255);
             GX_DrawQuadBN((float)(entrega_x - 6), (float)(entrega_y - 6), 4, 18, 255);
             GX_DrawQuadBN((float)(entrega_x + entrega_w - 12), (float)(entrega_y + entrega_h + 2), 18, 4, 255);
             GX_DrawQuadBN((float)(entrega_x + entrega_w + 2), (float)(entrega_y + entrega_h - 12), 4, 18, 255);
         }
 
-        // Dibujar todas las piezas
         for (int i = 0; i < NUM_PIEZAS; i++) {
             GX_DrawPiezaSprite(&piezas[i]);
             if (piezas[i].acoplada) {
                 int pw, ph;
                 GetPiezaSize(&piezas[i], &pw, &ph);
-                // Punto blanco de unión confirmada
                 GX_DrawQuadBN((float)(piezas[i].x + 2), (float)(piezas[i].y + 2), 4, 4, 255);
             }
         }
 
-        // Cursor en blanco y negro
         if (ir.valid) {
             GX_DrawQuadBN(ir.x - 9, ir.y - 2, 18, 4, 255);
             GX_DrawQuadBN(ir.x - 2, ir.y - 9, 4, 18, 255);
@@ -584,7 +550,7 @@ int main(int argc, char **argv) {
             printf("ACERCA LAS PIEZAS EN HORIZONTAL PARA ACOPLARLAS.\n");
         }
 
-        GX_SetCopyDisp(xfb, GX_TRUE);
+        GX_CopyDisp(xfb, GX_TRUE);
         GX_DrawDone();
         VIDEO_Flush();
         VIDEO_WaitVSync();
