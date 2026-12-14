@@ -7,24 +7,27 @@
 #include <wiiuse/wpad.h>
 
 #define DEFAULT_FIFO_SIZE (256 * 1024)
+#define META_ARMAS 5
 
 static void *xfb = NULL;
 static void *gp_fifo = NULL;
 static GXRModeObj *rmode = NULL;
 
 enum {
-    PIEZA_REC_INF = 0,
-    PIEZA_REC_SUP,
-    PIEZA_CANON,
-    PIEZA_CULATA,
-    PIEZA_MIRA,
+    PIEZA_CERROJO = 0,   // Interior
+    PIEZA_CARGADOR,    // Interior / inferior
+    PIEZA_REC_INF,     // Carcasa base
+    PIEZA_REC_SUP,     // Carcasa superior
+    PIEZA_CANON,       // Frontal
+    PIEZA_CULATA,      // Trasera
+    PIEZA_MIRA,        // Óptica
     NUM_PIEZAS
 };
 
 typedef struct {
-    int tex_w;     // Resolución interna de la textura I8 (mayor detalle)
+    int tex_w;
     int tex_h;
-    int draw_w;    // Tamaño en pantalla
+    int draw_w;
     int draw_h;
     int x;
     int y;
@@ -75,9 +78,52 @@ static void BorderI8(u8 *buf, int w, int h, int x, int y, int rw, int rh, int t,
     FillRectI8(buf, w, h, x + rw - t, y, t, rh, val);
 }
 
-// Texturas en alta resolución relativa (2x) con filtrado GX_LINEAR para verse lisas
-static void GenerarTexturasSuaves(void) {
-    // 0: Receptor Inferior (tex 192x64 -> pantalla 96x32)
+static void GenerarTexturasDetalle(void) {
+    // 0: Cerrojo / Mecanismo interno (tex 96x24 -> 48x12)
+    piezas[PIEZA_CERROJO].tex_w = 96;
+    piezas[PIEZA_CERROJO].tex_h = 24;
+    piezas[PIEZA_CERROJO].draw_w = 48;
+    piezas[PIEZA_CERROJO].draw_h = 12;
+    piezas[PIEZA_CERROJO].buf_h = AllocAligned32(96 * 24);
+    piezas[PIEZA_CERROJO].buf_v = AllocAligned32(24 * 96);
+    {
+        u8 *b = piezas[PIEZA_CERROJO].buf_h;
+        int w = 96, h = 24;
+        FillRectI8(b, w, h, 2, 4, w - 4, h - 8, 120);
+        FillRectI8(b, w, h, 2, 4, w - 4, 3, 225);
+        FillRectI8(b, w, h, 2, h - 7, w - 4, 3, 55);
+        BorderI8(b, w, h, 2, 4, w - 4, h - 8, 2, 245);
+        // Resorte / estrías internas
+        for (int x = 16; x <= 74; x += 8) {
+            FillRectI8(b, w, h, x, 7, 3, 10, 210);
+        }
+        FillRectI8(b, w, h, w - 12, 2, 8, 20, 185); // Maneta de cerrojo
+        RotarI8_90(b, piezas[PIEZA_CERROJO].buf_v, w, h);
+    }
+
+    // 1: Cargador interno / inferior (tex 44x56 -> 22x28)
+    piezas[PIEZA_CARGADOR].tex_w = 44;
+    piezas[PIEZA_CARGADOR].tex_h = 56;
+    piezas[PIEZA_CARGADOR].draw_w = 22;
+    piezas[PIEZA_CARGADOR].draw_h = 28;
+    piezas[PIEZA_CARGADOR].buf_h = AllocAligned32(44 * 56);
+    piezas[PIEZA_CARGADOR].buf_v = AllocAligned32(56 * 44);
+    {
+        u8 *b = piezas[PIEZA_CARGADOR].buf_h;
+        int w = 44, h = 56;
+        FillRectI8(b, w, h, 4, 2, w - 8, h - 4, 85);
+        FillRectI8(b, w, h, 4, 2, 4, h - 4, 195);
+        FillRectI8(b, w, h, w - 8, 2, 4, h - 4, 45);
+        BorderI8(b, w, h, 4, 2, w - 8, h - 4, 2, 245);
+        // Ranuras laterales de munición/resorte
+        for (int y = 10; y <= 42; y += 8) {
+            FillRectI8(b, w, h, 10, y, w - 20, 3, 165);
+        }
+        FillRectI8(b, w, h, 2, h - 8, w - 4, 6, 215); // Base del cargador
+        RotarI8_90(b, piezas[PIEZA_CARGADOR].buf_v, w, h);
+    }
+
+    // 2: Receptor Inferior (tex 192x64 -> 96x32)
     piezas[PIEZA_REC_INF].tex_w = 192;
     piezas[PIEZA_REC_INF].tex_h = 64;
     piezas[PIEZA_REC_INF].draw_w = 96;
@@ -110,7 +156,7 @@ static void GenerarTexturasSuaves(void) {
         RotarI8_90(b, piezas[PIEZA_REC_INF].buf_v, w, h);
     }
 
-    // 1: Receptor Superior (tex 192x40 -> pantalla 96x20)
+    // 3: Receptor Superior (tex 192x40 -> 96x20)
     piezas[PIEZA_REC_SUP].tex_w = 192;
     piezas[PIEZA_REC_SUP].tex_h = 40;
     piezas[PIEZA_REC_SUP].draw_w = 96;
@@ -134,7 +180,7 @@ static void GenerarTexturasSuaves(void) {
         RotarI8_90(b, piezas[PIEZA_REC_SUP].buf_v, w, h);
     }
 
-    // 2: Cañón (tex 168x32 -> pantalla 84x16)
+    // 4: Cañón (tex 168x32 -> 84x16)
     piezas[PIEZA_CANON].tex_w = 168;
     piezas[PIEZA_CANON].tex_h = 32;
     piezas[PIEZA_CANON].draw_w = 84;
@@ -161,7 +207,7 @@ static void GenerarTexturasSuaves(void) {
         RotarI8_90(b, piezas[PIEZA_CANON].buf_v, w, h);
     }
 
-    // 3: Culata (tex 128x72 -> pantalla 64x36)
+    // 5: Culata (tex 128x72 -> 64x36)
     piezas[PIEZA_CULATA].tex_w = 128;
     piezas[PIEZA_CULATA].tex_h = 72;
     piezas[PIEZA_CULATA].draw_w = 64;
@@ -188,7 +234,7 @@ static void GenerarTexturasSuaves(void) {
         RotarI8_90(b, piezas[PIEZA_CULATA].buf_v, w, h);
     }
 
-    // 4: Mira (tex 72x44 -> pantalla 36x22)
+    // 6: Mira (tex 72x44 -> 36x22)
     piezas[PIEZA_MIRA].tex_w = 72;
     piezas[PIEZA_MIRA].tex_h = 44;
     piezas[PIEZA_MIRA].draw_w = 36;
@@ -235,11 +281,20 @@ static void GetPiezaSize(const Pieza *p, int *out_w, int *out_h) {
     }
 }
 
+// Posición exacta de piezas internas y de carcasa respecto al Receptor Inferior (arma_x, arma_y)
 static void GetPosicionExacta(int idx, int arma_x, int arma_y, int *ox, int *oy) {
     switch (idx) {
         case PIEZA_REC_INF:
             *ox = arma_x;
             *oy = arma_y;
+            break;
+        case PIEZA_CERROJO:
+            *ox = arma_x + 24;
+            *oy = arma_y - 10;
+            break;
+        case PIEZA_CARGADOR:
+            *ox = arma_x + 56;
+            *oy = arma_y + 14;
             break;
         case PIEZA_REC_SUP:
             *ox = arma_x;
@@ -260,16 +315,17 @@ static void GetPosicionExacta(int idx, int arma_x, int arma_y, int *ox, int *oy)
     }
 }
 
-static void SortearPosicionesAleatorias(int screen_w, int screen_h) {
-    int safe_left = 36;
-    int safe_right = screen_w - 165;
+static void SortearPiezasAleatorias(int screen_w, int screen_h) {
+    int safe_left = 34;
+    int safe_right = screen_w - 168;
     int safe_top = 72;
     int safe_bottom = screen_h - 46;
 
     for (int i = 0; i < NUM_PIEZAS; i++) {
-        int pw, ph;
-        piezas[i].rot = 0;
+        piezas[i].rot = rand() % 2; // Orientación aleatoria (0 o 1)
         piezas[i].acoplada = 0;
+
+        int pw, ph;
         GetPiezaSize(&piezas[i], &pw, &ph);
 
         int max_x = safe_right - pw;
@@ -304,6 +360,70 @@ static void GX_DrawRectOutlineBN(float x, float y, float w, float h, float t, u8
     GX_DrawQuadBN(x, y + h - t, w, t, shade);
     GX_DrawQuadBN(x, y, t, h, shade);
     GX_DrawQuadBN(x + w - t, y, t, h, shade);
+}
+
+static const u8 FONT5X7[128][7] = {
+    ['0'] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},
+    ['1'] = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
+    ['2'] = {0x0E,0x11,0x01,0x06,0x08,0x10,0x1F},
+    ['3'] = {0x1F,0x02,0x04,0x06,0x01,0x11,0x0E},
+    ['4'] = {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02},
+    ['5'] = {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},
+    ['6'] = {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E},
+    ['7'] = {0x1F,0x01,0x02,0x04,0x08,0x08,0x08},
+    ['8'] = {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E},
+    ['9'] = {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C},
+    [':'] = {0x00,0x04,0x04,0x00,0x04,0x04,0x00},
+    ['/'] = {0x01,0x02,0x02,0x04,0x08,0x08,0x10},
+    ['-'] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00},
+    ['!'] = {0x04,0x04,0x04,0x04,0x04,0x00,0x04},
+    ['>'] = {0x10,0x08,0x04,0x02,0x04,0x08,0x10},
+    ['<'] = {0x02,0x04,0x08,0x10,0x08,0x04,0x02},
+    ['+'] = {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},
+    [' '] = {0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+    ['A'] = {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11},
+    ['B'] = {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E},
+    ['C'] = {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E},
+    ['D'] = {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C},
+    ['E'] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F},
+    ['F'] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},
+    ['G'] = {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F},
+    ['H'] = {0x11,0x11,0x11,0x1F,0x11,0x11,0x11},
+    ['I'] = {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E},
+    ['J'] = {0x07,0x02,0x02,0x02,0x12,0x12,0x0C},
+    ['K'] = {0x11,0x12,0x14,0x18,0x14,0x12,0x11},
+    ['L'] = {0x10,0x10,0x10,0x10,0x10,0x10,0x1F},
+    ['M'] = {0x11,0x1B,0x15,0x15,0x11,0x11,0x11},
+    ['N'] = {0x11,0x19,0x15,0x13,0x11,0x11,0x11},
+    ['O'] = {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E},
+    ['P'] = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10},
+    ['Q'] = {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D},
+    ['R'] = {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11},
+    ['S'] = {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E},
+    ['T'] = {0x1F,0x04,0x04,0x04,0x04,0x04,0x04},
+    ['U'] = {0x11,0x11,0x11,0x11,0x11,0x11,0x0E},
+    ['V'] = {0x11,0x11,0x11,0x11,0x11,0x0A,0x04},
+    ['W'] = {0x11,0x11,0x11,0x15,0x15,0x1B,0x11},
+    ['X'] = {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11},
+    ['Y'] = {0x11,0x11,0x0A,0x04,0x04,0x04,0x04},
+    ['Z'] = {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F},
+};
+
+static void GX_DrawTextBN(float x, float y, float scale, const char *txt, u8 shade) {
+    float step = 6.0f * scale;
+    for (int i = 0; txt[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)txt[i];
+        if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A');
+        const u8 *glyph = (c < 128) ? FONT5X7[c] : FONT5X7[' '];
+        for (int r = 0; r < 7; r++) {
+            u8 row = glyph[r];
+            for (int col = 0; col < 5; col++) {
+                if (row & (1 << (4 - col))) {
+                    GX_DrawQuadBN(x + i * step + col * scale, y + r * scale, scale, scale, shade);
+                }
+            }
+        }
+    }
 }
 
 static void GX_DrawPiezaTex(Pieza *p) {
@@ -403,17 +523,18 @@ int main(int argc, char **argv) {
     WPAD_SetDataFormat(WPAD_CHAN_0, WPAD_FMT_BTNS_ACC_IR);
     WPAD_SetVRes(WPAD_CHAN_0, screen_w, screen_h);
 
-    GenerarTexturasSuaves();
+    GenerarTexturasDetalle();
 
     int en_menu = 1;
+    int victoria = 0;
     int opcion_menu = 0;
     int pieza_agarrada = -1;
     int offset_x = 0, offset_y = 0;
     int arma_completa = 0;
     int armas_entregadas = 0;
 
-    int base_arma_x = (screen_w / 2) - 80;
-    int base_arma_y = (screen_h / 2) + 12;
+    int base_arma_x = (screen_w / 2) - 70;
+    int base_arma_y = (screen_h / 2) + 14;
 
     int entrega_w = 112;
     int entrega_h = 112;
@@ -433,9 +554,38 @@ int main(int argc, char **argv) {
 
         GX_Setup2D(screen_w, screen_h);
 
+        if (victoria) {
+            GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 18);
+            GX_DrawRectOutlineBN(20, 20, (float)(screen_w - 40), (float)(screen_h - 40), 3, 235);
+            GX_DrawRectOutlineBN(36, 56, (float)(screen_w - 72), 80, 2, 195);
+            GX_DrawTextBN(52.0f, 70.0f, 3.0f, "CONTRATO COMPLETADO", 255);
+            GX_DrawTextBN(52.0f, 104.0f, 2.0f, "5/5 ARMAS ENSAMBLADAS Y ENTREGADAS", 210);
+            GX_DrawTextBN(52.0f, 175.0f, 2.0f, "A / + : NUEVO CONTRATO DE 5 ARMAS", 255);
+            GX_DrawTextBN(52.0f, 210.0f, 2.0f, "B : VOLVER AL MENU PRINCIPAL", 185);
+
+            if (pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS)) {
+                victoria = 0;
+                armas_entregadas = 0;
+                arma_completa = 0;
+                pieza_agarrada = -1;
+                base_arma_x = (screen_w / 2) - 70;
+                base_arma_y = (screen_h / 2) + 14;
+                SortearPiezasAleatorias(screen_w, screen_h);
+            } else if (pressed & WPAD_BUTTON_B) {
+                victoria = 0;
+                en_menu = 1;
+            }
+
+            GX_CopyDisp(xfb, GX_TRUE);
+            GX_DrawDone();
+            VIDEO_Flush();
+            VIDEO_WaitVSync();
+            continue;
+        }
+
         if (en_menu) {
-            int b1_x = 46, b1_y = 178, b1_w = 310, b1_h = 52;
-            int b2_x = 46, b2_y = 248, b2_w = 310, b2_h = 52;
+            int b1_x = 44, b1_y = 176, b1_w = 320, b1_h = 54;
+            int b2_x = 44, b2_y = 248, b2_w = 320, b2_h = 54;
 
             if (pressed & (WPAD_BUTTON_UP | WPAD_BUTTON_DOWN)) {
                 opcion_menu = !opcion_menu;
@@ -449,43 +599,64 @@ int main(int argc, char **argv) {
             if ((pressed & WPAD_BUTTON_1) ||
                 ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS)) && opcion_menu == 0)) {
                 en_menu = 0;
+                victoria = 0;
+                armas_entregadas = 0;
                 arma_completa = 0;
                 pieza_agarrada = -1;
-                base_arma_x = (screen_w / 2) - 80;
-                base_arma_y = (screen_h / 2) + 12;
-                SortearPosicionesAleatorias(screen_w, screen_h);
+                base_arma_x = (screen_w / 2) - 70;
+                base_arma_y = (screen_h / 2) + 14;
+                SortearPiezasAleatorias(screen_w, screen_h);
             } else if ((pressed & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS | WPAD_BUTTON_HOME)) && opcion_menu == 1) {
                 exit(0);
             }
 
-            // Fondo gris muy oscuro y marcos en grises/blanco (sin cubrir el menú con bloque blanco)
+            // Fondo gris oscuro y marcos dobles
             GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 18);
             GX_DrawRectOutlineBN(18, 18, (float)(screen_w - 36), (float)(screen_h - 36), 3, 225);
-            GX_DrawRectOutlineBN(24, 24, (float)(screen_w - 48), (float)(screen_h - 48), 1, 130);
+            GX_DrawRectOutlineBN(24, 24, (float)(screen_w - 48), (float)(screen_h - 48), 1, 125);
 
-            GX_DrawQuadBN(36, 42, (float)(screen_w - 72), 68, 36);
-            GX_DrawRectOutlineBN(36, 42, (float)(screen_w - 72), 68, 2, 220);
+            // Cabecera del menú
+            GX_DrawQuadBN(36, 40, (float)(screen_w - 72), 70, 34);
+            GX_DrawRectOutlineBN(36, 40, (float)(screen_w - 72), 70, 2, 215);
+            GX_DrawTextBN(52.0f, 52.0f, 3.0f, "TALLER MECANICO B-N", 250);
+            GX_DrawTextBN(52.0f, 84.0f, 2.0f, "MENU DE ENSAMBLAJE // META: 5 ARMAS", 175);
 
+            // Panel lateral derecho con ficha técnica
             int px = screen_w - 224, py = 132, pw = 172, ph = 188;
-            GX_DrawQuadBN((float)px, (float)py, (float)pw, (float)ph, 30);
-            GX_DrawRectOutlineBN((float)px, (float)py, (float)pw, (float)ph, 2, 185);
-            GX_DrawQuadBN((float)px + 26.0f, (float)py + 56.0f, 84.0f, 22.0f, 95);
-            GX_DrawRectOutlineBN((float)px + 26.0f, (float)py + 56.0f, 84.0f, 22.0f, 2, 235);
-            GX_DrawQuadBN((float)px + 110.0f, (float)py + 62.0f, 32.0f, 8.0f, 165);
-            GX_DrawQuadBN((float)px + 38.0f, (float)py + 78.0f, 18.0f, 22.0f, 125);
+            GX_DrawQuadBN((float)px, (float)py, (float)pw, (float)ph, 28);
+            GX_DrawRectOutlineBN((float)px, (float)py, (float)pw, (float)ph, 2, 180);
+            GX_DrawTextBN((float)px + 14.0f, (float)py + 12.0f, 2.0f, "PIEZAS: 07", 230);
+            GX_DrawQuadBN((float)px + 14.0f, (float)py + 32.0f, (float)(pw - 28), 2, 140);
+            GX_DrawTextBN((float)px + 14.0f, (float)py + 44.0f, 1.5f, "INTERIOR + CARCASA", 185);
+            GX_DrawRectOutlineBN((float)px + 24.0f, (float)py + 68.0f, 84.0f, 22.0f, 2, 235);
+            GX_DrawQuadBN((float)px + 108.0f, (float)py + 74.0f, 32.0f, 8.0f, 165);
+            GX_DrawQuadBN((float)px + 38.0f, (float)py + 90.0f, 18.0f, 22.0f, 125);
+            GX_DrawTextBN((float)px + 14.0f, (float)py + 132.0f, 1.5f, "OBJETIVO: 5 ENTREGAS", 220);
+            GX_DrawTextBN((float)px + 14.0f, (float)py + 150.0f, 1.5f, "ROTACION: ALEATORIA", 175);
 
-            // Botones diferenciados con barra lateral y marco gris/blanco sin tapar en blanco sólido
-            GX_DrawQuadBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, (opcion_menu == 0) ? 72 : 32);
-            GX_DrawRectOutlineBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, (opcion_menu == 0) ? 3 : 1, (opcion_menu == 0) ? 245 : 140);
+            // Botón 01: INICIAR (nunca sólido blanco tapando texto)
+            u8 b1_bg = (opcion_menu == 0) ? 72 : 28;
+            u8 b1_bd = (opcion_menu == 0) ? 250 : 125;
+            GX_DrawQuadBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, b1_bg);
+            GX_DrawRectOutlineBN((float)b1_x, (float)b1_y, (float)b1_w, (float)b1_h, (opcion_menu == 0) ? 3 : 2, b1_bd);
             if (opcion_menu == 0) {
-                GX_DrawQuadBN((float)(b1_x - 10), (float)b1_y, 6.0f, (float)b1_h, 245);
+                GX_DrawQuadBN((float)(b1_x - 10), (float)b1_y, 6.0f, (float)b1_h, 250);
             }
+            GX_DrawTextBN((float)b1_x + 14.0f, (float)b1_y + 16.0f, 2.5f,
+                          opcion_menu == 0 ? ">> 01. JUGAR <<" : "   01. JUGAR", 250);
 
-            GX_DrawQuadBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, (opcion_menu == 1) ? 72 : 32);
-            GX_DrawRectOutlineBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, (opcion_menu == 1) ? 3 : 1, (opcion_menu == 1) ? 245 : 140);
+            // Botón 02: SALIR (diferenciado con estilo propio)
+            u8 b2_bg = (opcion_menu == 1) ? 72 : 28;
+            u8 b2_bd = (opcion_menu == 1) ? 250 : 125;
+            GX_DrawQuadBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, b2_bg);
+            GX_DrawRectOutlineBN((float)b2_x, (float)b2_y, (float)b2_w, (float)b2_h, (opcion_menu == 1) ? 3 : 2, b2_bd);
             if (opcion_menu == 1) {
-                GX_DrawQuadBN((float)(b2_x - 10), (float)b2_y, 6.0f, (float)b2_h, 245);
+                GX_DrawQuadBN((float)(b2_x - 10), (float)b2_y, 6.0f, (float)b2_h, 250);
             }
+            GX_DrawTextBN((float)b2_x + 14.0f, (float)b2_y + 16.0f, 2.5f,
+                          opcion_menu == 1 ? ">> 02. SALIR <<" : "   02. SALIR", 215);
+
+            GX_DrawTextBN(36.0f, (float)(screen_h - 46), 2.0f, "A / + / 1 : CONFIRMAR   CRUCETA / PUNTERO : ELEGIR", 215);
 
             if (ir.valid) {
                 GX_DrawQuadBN(ir.x - 8, ir.y - 2, 16, 4, 255);
@@ -572,9 +743,14 @@ int main(int argc, char **argv) {
                     centro_y >= entrega_y && centro_y <= entrega_y + entrega_h) {
                     armas_entregadas++;
                     arma_completa = 0;
-                    base_arma_x = (screen_w / 2) - 80;
-                    base_arma_y = (screen_h / 2) + 12;
-                    SortearPosicionesAleatorias(screen_w, screen_h);
+                    pieza_agarrada = -1;
+                    if (armas_entregadas >= META_ARMAS) {
+                        victoria = 1;
+                    } else {
+                        base_arma_x = (screen_w / 2) - 70;
+                        base_arma_y = (screen_h / 2) + 14;
+                        SortearPiezasAleatorias(screen_w, screen_h);
+                    }
                 }
             }
             pieza_agarrada = -1;
@@ -588,11 +764,13 @@ int main(int argc, char **argv) {
             arma_completa = 1;
         }
 
+        // --- MESA DE TRABAJO ---
         GX_DrawQuadBN(0, 0, (float)screen_w, (float)screen_h, 22);
         GX_DrawQuadBN(22, 60, (float)(screen_w - 44), (float)(screen_h - 82), 34);
         GX_DrawRectOutlineBN(18, 18, (float)(screen_w - 36), (float)(screen_h - 36), 3, 225);
         GX_DrawQuadBN(18, 56, (float)(screen_w - 36), 2, 145);
 
+        // Guías exactas del bastidor
         for (int i = 0; i < NUM_PIEZAS; i++) {
             if (!piezas[i].acoplada) {
                 int ox, oy;
@@ -601,24 +779,36 @@ int main(int argc, char **argv) {
             }
         }
 
+        // Regla inferior
         GX_DrawQuadBN(28, (float)(screen_h - 28), (float)(screen_w - 56), 2, 165);
         for (int rx = 28; rx <= screen_w - 28; rx += 24) {
             GX_DrawQuadBN((float)rx, (float)(screen_h - 34), 2, 6, 210);
         }
 
+        // Zona de Entrega
         GX_DrawQuadBN((float)entrega_x, (float)entrega_y, (float)entrega_w, (float)entrega_h,
                       arma_completa ? 65 : 28);
         GX_DrawRectOutlineBN((float)entrega_x, (float)entrega_y, (float)entrega_w, (float)entrega_h,
                              arma_completa ? 4 : 2, arma_completa ? 255 : 155);
 
-        for (int i = 0; i < NUM_PIEZAS; i++) {
-            GX_DrawPiezaTex(&piezas[i]);
+        // Dibujar piezas internas primero y luego carcasa/accesorios
+        int orden_dibujo[NUM_PIEZAS] = {
+            PIEZA_CERROJO, PIEZA_CARGADOR, PIEZA_REC_INF,
+            PIEZA_REC_SUP, PIEZA_CANON, PIEZA_CULATA, PIEZA_MIRA
+        };
+        for (int k = 0; k < NUM_PIEZAS; k++) {
+            GX_DrawPiezaTex(&piezas[orden_dibujo[k]]);
         }
 
         if (ir.valid) {
             GX_DrawQuadBN(ir.x - 9, ir.y - 2, 18, 4, 255);
             GX_DrawQuadBN(ir.x - 2, ir.y - 9, 4, 18, 255);
         }
+
+        char hud[96];
+        snprintf(hud, sizeof(hud), "PIEZAS:%d/%d  META:%d/%d  A:MOVER B:ROTAR",
+                 unidas, NUM_PIEZAS, armas_entregadas, META_ARMAS);
+        GX_DrawTextBN(28.0f, 28.0f, 2.0f, hud, 235);
 
         GX_CopyDisp(xfb, GX_TRUE);
         GX_DrawDone();
