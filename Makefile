@@ -25,7 +25,7 @@ LDFLAGS		= -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
 
 LIBS		:= -lwiiuse -lbte -logc -lm
 
-LIBDIRS		:= $(PORTLIBS) $(LIBOGC)
+LIBDIRS		:= $(PORTLIBS) /opt/devkitpro/libogc
 
 #---------------------------------------------------------------------------------
 ifneq ($(BUILD),$(notdir $(CURDIR)))
