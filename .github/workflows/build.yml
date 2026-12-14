@@ -11,12 +11,18 @@ jobs:
     container:
       image: devkitpro/devkitppc:latest
 
+    env:
+      DEVKITPRO: /opt/devkitpro
+      DEVKITPPC: /opt/devkitpro/devkitPPC
+
     steps:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
 
       - name: Compilar proyecto con make
-        run: make
+        run: |
+          source /etc/profile || true
+          make
 
       - name: Preparar carpeta para Homebrew Channel
         run: |
