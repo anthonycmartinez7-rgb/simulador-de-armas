@@ -1,11 +1,15 @@
-// Taller B-N - ensamblaje de piezas en la mesa de trabajo (Wii homebrew)
+// Taller B-N - ensamblaje de armas + combate (Wii homebrew)
 // Todo en blanco, negro y grises. Las piezas se dibujan con rectangulos (sin imagenes).
 //
-// Controles:
+// TALLER
 //   Wiimote (puntero): A = agarrar/arrastrar, B = girar, 1 = mostrar/ocultar plano
 //   Nunchuk: stick mueve el cursor, Z = agarrar, C = girar
-//   Classic: stick o cruceta, A = agarrar, B = girar, Y = plano
-//   HOME = volver al menu
+//   Classic: stick mueve el cursor, A = agarrar, B = girar, Y = plano
+// COMBATE
+//   Wiimote: puntero apunta, B = disparar (mantener = automatico), A = recargar
+//   Nunchuk: stick mueve la mira, Z = disparar, C = recargar
+//   Classic: stick mueve la mira, A o ZR = disparar, X = recargar
+// HOME = volver al menu (en el menu: salir)
 
 #include <gccore.h>
 #include <ogc/lwp_watchdog.h>
@@ -115,8 +119,6 @@ static void present(void) {
     VIDEO_WaitVSync();
 }
 
-
-
 // ------------------------------------------------------------------
 //  Primitivas
 // ------------------------------------------------------------------
@@ -167,7 +169,37 @@ static void disco(float cx, float cy, float r, GXColor c) {
     GX_End();
 }
 
-// Fuente 5x7: A-Z, 0-9, ':', '-', '!', '>', '<'
+// Cuadrilatero libre (para sombras proyectadas)
+static void quad(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, GXColor c) {
+    GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+    GX_Position2f32(x1, y1); GX_Color4u8(c.r, c.g, c.b, c.a);
+    GX_Position2f32(x2, y2); GX_Color4u8(c.r, c.g, c.b, c.a);
+    GX_Position2f32(x3, y3); GX_Color4u8(c.r, c.g, c.b, c.a);
+    GX_Position2f32(x4, y4); GX_Color4u8(c.r, c.g, c.b, c.a);
+    GX_End();
+}
+
+// Sombra suave: elipse negra, opaca en el centro y transparente en el borde
+static void sombraSuave(float cx, float cy, float rx, float ry, int alpha) {
+    const int n = 28;
+    GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT0, n + 2);
+    GX_Position2f32(cx, cy); GX_Color4u8(0, 0, 0, (u8)alpha);
+    for (int i = 0; i <= n; i++) {
+        float a = 2.0f * (float)M_PI * i / n;
+        GX_Position2f32(cx + cosf(a) * rx, cy + sinf(a) * ry);
+        GX_Color4u8(0, 0, 0, 0);
+    }
+    GX_End();
+}
+
+// Panel con sombra paralela
+static void panel(float x, float y, float w, float h, GXColor top, GXColor bot, GXColor borde) {
+    rect(x + 4, y + 5, w, h, GA(0, 110));
+    rectG(x, y, w, h, top, bot);
+    contorno(x, y, w, h, 2, borde);
+}
+
+// Fuente 5x7: A-Z, 0-9, ':', '-', '!', '>', '<', '.', '%', '/', '+', '?'
 static const u8 font[46][7] = {
     {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, // A
     {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // B
@@ -258,10 +290,8 @@ static void textCenterS(float y, float s, const char *str, GXColor c) {
     textS(320.0f - textWidth(str, s) / 2.0f, y, s, str, c);
 }
 
-
-
 // ------------------------------------------------------------------
-//  Piezas: cada una es una lista de rectangulos (arte del original)
+//  Piezas: cada una es una lista de rectangulos
 // ------------------------------------------------------------------
 enum { P_CERROJO, P_CARGADOR, P_REC_INF, P_REC_SUP, P_CANON, P_CULATA, P_MIRA };
 
@@ -379,7 +409,7 @@ static void GenerarPiezas(void) {
     FillRectI8(P, 4, 12, w - 18, 10, 110);
     FillRectI8(P, 4, 12, w - 18, 2, 230);
     BorderI8(P, 4, 12, w - 18, 10, 2, 210);
-    for (int x = 4; x < w - 16; x += 2) {      // diagonal del apoyo (cada 2 px: mismo aspecto, menos rectangulos)
+    for (int x = 4; x < w - 16; x += 2) {      // diagonal del apoyo
         int y = 40 + ((x - 4) * 20) / (w - 20);
         FillRectI8(P, x, y, 4, 8, 130);
         SetPx(P, x, y, 225);
@@ -432,17 +462,32 @@ static void drawPieza(const Pieza *p, int rot, float ox, float oy, float f, int 
     }
 }
 
+// Orden de dibujo del fusil completo
+static const int ORDEN_FUSIL[NUM_PIEZAS] = { P_CULATA, P_REC_INF, P_CARGADOR, P_CERROJO, P_REC_SUP, P_CANON, P_MIRA };
+
+// Fusil completo en posicion (gx,gy) = ancla del receptor inferior, escala f
+static void dibujarFusil(float gx, float gy, float f, int modo) {
+    for (int k = 0; k < NUM_PIEZAS; k++) {
+        int ox, oy;
+        GetPosicionExacta(ORDEN_FUSIL[k], 0, 0, &ox, &oy);
+        drawPieza(&piezas[ORDEN_FUSIL[k]], 0, gx + ox * f, gy + oy * f, f, modo);
+    }
+}
+
 // ------------------------------------------------------------------
 //  Estado del juego
 // ------------------------------------------------------------------
-enum { S_MENU, S_AYUDA, S_JUEGO, S_VICTORIA };
+enum { S_MENU, S_AYUDA, S_JUEGO, S_VICTORIA, S_COMBATE };
 static int estado = S_MENU;
 static int opcionMenu = 0;
 static int dificultad = 1;                 // 0 facil, 1 normal, 2 dificil
 static const char *DIF_NOMBRES[3] = { "FACIL", "NORMAL", "DIFICIL" };
 
-static int baseX, baseY;                   // ancla del receptor inferior
-static int agarrada = -1, offX = 0, offY = 0;
+#define BASE_X0 210
+#define BASE_Y0 262
+
+static int baseX = BASE_X0, baseY = BASE_Y0;   // ancla del receptor inferior
+static int agarrada = -1, offX = 0, offY = 0;  // -1 nada, 0..6 pieza, 100 = arma completa
 static int armasEntregadas = 0;
 static int guias = 1;                      // plano de guia visible
 static char msg[64] = "";
@@ -469,575 +514,4 @@ static int contarUnidas(void) {
 }
 
 // Orden de ensamblaje: base, interior, carcasa y accesorios
-static bool requisitos(int i, const char **falta) {
-    const char *f = NULL;
-    switch (i) {
-    case P_CERROJO: case P_CARGADOR: case P_CULATA:
-        if (!piezas[P_REC_INF].acoplada) f = "PRIMERO: RECEPTOR INFERIOR";
-        break;
-    case P_REC_SUP:
-        if (!piezas[P_CERROJO].acoplada || !piezas[P_CARGADOR].acoplada) f = "PRIMERO: CERROJO Y CARGADOR";
-        break;
-    case P_CANON: case P_MIRA:
-        if (!piezas[P_REC_SUP].acoplada) f = "PRIMERO: RECEPTOR SUPERIOR";
-        break;
-    default: break;
-    }
-    if (falta) *falta = f;
-    return f == NULL;
-}
-
-static void colocarAcopladas(void) {
-    for (int i = 0; i < NUM_PIEZAS; i++) {
-        if (!piezas[i].acoplada) continue;
-        GetPosicionExacta(i, baseX, baseY, &piezas[i].x, &piezas[i].y);
-        piezas[i].rot = 0;
-    }
-}
-
-static void limitarBase(void) {
-    // el arma ocupa desde bx-62 hasta bx+178 y desde by-36 hasta by+42
-    if (baseX < 26 + 62) baseX = 26 + 62;
-    if (baseX > SW - 26 - 178) baseX = SW - 26 - 178;
-    if (baseY < 66 + 36) baseY = 66 + 36;
-    if (baseY > SH - 64 - 42) baseY = SH - 64 - 42;
-}
-
-static void limitarPieza(Pieza *p) {
-    int pw, ph;
-    GetPiezaSize(p, &pw, &ph);
-    if (p->x < 26) p->x = 26;
-    if (p->x > SW - 26 - pw) p->x = SW - 26 - pw;
-    if (p->y < 66) p->y = 66;
-    if (p->y > SH - 64 - ph) p->y = SH - 64 - ph;
-}
-
-static bool solapa(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
-    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-}
-
-static void sortear(void) {
-    for (int i = 0; i < NUM_PIEZAS; i++) {
-        piezas[i].acoplada = 0;
-        piezas[i].flash = 0;
-        piezas[i].rot = (dificultad == 0) ? 0 : (rand() % 2);
-        int pw, ph;
-        GetPiezaSize(&piezas[i], &pw, &ph);
-        int x = 30, y = 70;
-        for (int intento = 0; intento < 80; intento++) {
-            x = 30 + rand() % (SW - 60 - pw);
-            y = 68 + rand() % (SH - 140 - ph);
-            bool ok = !solapa(x, y, pw, ph, baseX - 70, baseY - 48, 258, 100)
-                   && !solapa(x, y, pw, ph, ENTREGA_X - 6, ENTREGA_Y - 6, ENTREGA_W + 12, ENTREGA_H + 12);
-            for (int j = 0; j < i && ok; j++) {
-                int qw, qh;
-                GetPiezaSize(&piezas[j], &qw, &qh);
-                if (solapa(x - 4, y - 4, pw + 8, ph + 8, piezas[j].x, piezas[j].y, qw, qh)) ok = false;
-            }
-            if (ok) break;
-        }
-        piezas[i].x = x; piezas[i].y = y;
-    }
-}
-
-static void nuevaArma(void) {
-    baseX = SW / 2 - 70;
-    baseY = SH / 2 + 14;
-    agarrada = -1;
-    sortear();
-    tInicio = gettime();
-    setMsg("ARRASTRA LAS PIEZAS A SU LUGAR");
-}
-
-static void iniciarContrato(void) {
-    armasEntregadas = 0;
-    guias = (dificultad != 2);
-    for (int i = 0; i < META_ARMAS; i++) tiempos[i] = 0;
-    nuevaArma();
-    estado = S_JUEGO;
-}
-
-static u32 msActual(void) { return ticks_to_millisecs(gettime() - tInicio); }
-static u32 msTotal(void) {
-    u32 t = 0;
-    for (int i = 0; i < armasEntregadas; i++) t += tiempos[i];
-    return t + (estado == S_JUEGO ? msActual() : 0);
-}
-static void fmtTiempo(char *out, size_t n, u32 ms) {
-    unsigned s = (unsigned)(ms / 1000);
-    snprintf(out, n, "%02u:%02u", s / 60, s % 60);
-}
-
-// ------------------------------------------------------------------
-//  Entrada: Wiimote (puntero), Nunchuk o Classic
-// ------------------------------------------------------------------
-typedef struct { bool agarrar, agarrarMant, girar, plano, confirmar, home, arriba, abajo, izq, der; } Entrada;
-
-#define EXPT_NUNCHUK 1
-#define EXPT_CLASSIC 2
-
-static void stickXY(float ang, float mag, float *x, float *y) {
-    if (mag < 0.2f) { *x = 0; *y = 0; return; }
-    if (mag > 1.0f) mag = 1.0f;
-    float r = ang * (float)M_PI / 180.0f;
-    *x = sinf(r) * mag;
-    *y = -cosf(r) * mag;
-}
-
-static void leerEntrada(Entrada *in) {
-    WPAD_ScanPads();
-    u32 dn = WPAD_ButtonsDown(0), h = WPAD_ButtonsHeld(0);
-    u32 type = 0;
-    WPAD_Probe(0, &type);
-    WPADData *wd = WPAD_Data(0);
-
-    irValida = (wd && wd->ir.valid);
-    if (irValida) {
-        curX = wd->ir.x; curY = wd->ir.y;
-    } else {
-        float mx = 0, my = 0;
-        if (h & (WPAD_BUTTON_LEFT  | WPAD_CLASSIC_BUTTON_LEFT))  mx -= 1;
-        if (h & (WPAD_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_RIGHT)) mx += 1;
-        if (h & (WPAD_BUTTON_UP    | WPAD_CLASSIC_BUTTON_UP))    my -= 1;
-        if (h & (WPAD_BUTTON_DOWN  | WPAD_CLASSIC_BUTTON_DOWN))  my += 1;
-        float sx = 0, sy = 0;
-        if (wd && type == EXPT_NUNCHUK) stickXY(wd->exp.nunchuk.js.ang, wd->exp.nunchuk.js.mag, &sx, &sy);
-        if (wd && type == EXPT_CLASSIC) stickXY(wd->exp.classic.ljs.ang, wd->exp.classic.ljs.mag, &sx, &sy);
-        curX += (mx + sx) * 6.0f;
-        curY += (my + sy) * 6.0f;
-    }
-    if (curX < 0) curX = 0;
-    if (curX > SW - 1) curX = SW - 1;
-    if (curY < 0) curY = 0;
-    if (curY > SH - 1) curY = SH - 1;
-
-    const u32 gA = WPAD_BUTTON_A | WPAD_NUNCHUK_BUTTON_Z | WPAD_CLASSIC_BUTTON_A;
-    const u32 gB = WPAD_BUTTON_B | WPAD_NUNCHUK_BUTTON_C | WPAD_CLASSIC_BUTTON_B;
-    in->agarrar = (dn & gA) != 0;
-    in->agarrarMant = (h & gA) != 0;
-    in->girar = (dn & gB) != 0;
-    in->plano = (dn & (WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_Y)) != 0;
-    in->confirmar = (dn & (gA | WPAD_BUTTON_PLUS | WPAD_BUTTON_1)) != 0;
-    in->home = (dn & (WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME)) != 0;
-    in->arriba = (dn & (WPAD_BUTTON_UP | WPAD_CLASSIC_BUTTON_UP)) != 0;
-    in->abajo = (dn & (WPAD_BUTTON_DOWN | WPAD_CLASSIC_BUTTON_DOWN)) != 0;
-    in->izq = (dn & (WPAD_BUTTON_LEFT | WPAD_CLASSIC_BUTTON_LEFT)) != 0;
-    in->der = (dn & (WPAD_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_RIGHT)) != 0;
-}
-
-// ------------------------------------------------------------------
-//  Dibujo
-// ------------------------------------------------------------------
-static void panel(float x, float y, float w, float h, int top, int bot, int borde, float grosor) {
-    rectG(x, y, w, h, G(top), G(bot));
-    contorno(x, y, w, h, grosor, G(borde));
-}
-
-static void drawMesa(void) {
-    rectG(0, 0, SW, SH, G(30), G(16));
-    rectG(22, 60, SW - 44, SH - 82, G(50), G(34));
-    // vetas de metal cepillado (siempre las mismas)
-    for (u32 k = 0; k < 150; k++) {
-        u32 h1 = k * 2654435761u, h2 = (k ^ 0x9E3779B9u) * 2246822519u;
-        float y = 62 + (float)((h1 >> 8) % (SH - 90));
-        float x = 24 + (float)((h2 >> 5) % 260);
-        float w = 90 + (float)((h2 >> 17) % 330);
-        rect(x, y, w, 1, (k & 1) ? GA(255, 9) : GA(0, 20));
-    }
-    // cuadricula tenue de plano
-    for (int x = 22 + 40; x < SW - 22; x += 40) rect((float)x, 60, 1, SH - 82, GA(255, 6));
-    for (int y = 60 + 40; y < SH - 22; y += 40) rect(22, (float)y, SW - 44, 1, GA(255, 6));
-    // luz suave arriba y sombra abajo
-    rectG(22, 60, SW - 44, 40, GA(255, 14), GA(255, 0));
-    rectG(22, SH - 80, SW - 44, 58, GA(0, 0), GA(0, 60));
-    // marco y tornillos
-    contorno(18, 18, SW - 36, SH - 36, 3, G(225));
-    contorno(22, 60, SW - 44, SH - 82, 1, G(110));
-    const float tx[4] = { 34, SW - 34, 34, SW - 34 }, ty[4] = { 72, 72, SH - 34, SH - 34 };
-    for (int i = 0; i < 4; i++) {
-        disco(tx[i] + 1, ty[i] + 2, 7, GA(0, 90));
-        disco(tx[i], ty[i], 6, G(150));
-        disco(tx[i], ty[i], 4.5f, G(70));
-        lineQ(tx[i] - 3, ty[i] - 3 + (i & 1) * 6, tx[i] + 3, ty[i] + 3 - (i & 1) * 6, 1.4f, G(200));
-    }
-}
-
-static void drawHud(void) {
-    panel(18, 18, SW - 36, 38, 44, 22, 225, 3);
-    char a[40], b[40], c[24], t[16];
-    snprintf(a, sizeof(a), "ARMA %d/%d", armasEntregadas + (estado == S_JUEGO ? 1 : 0) > META_ARMAS ? META_ARMAS : armasEntregadas + 1, META_ARMAS);
-    snprintf(b, sizeof(b), "PIEZAS %d/%d", contarUnidas(), NUM_PIEZAS);
-    fmtTiempo(t, sizeof(t), msActual());
-    snprintf(c, sizeof(c), "TIEMPO %s", t);
-    textS(32, 30, 2, a, G(250));
-    textCenterS(30, 2, b, G(235));
-    textS(SW - 32 - textWidth(c, 2), 30, 2, c, G(250));
-}
-
-static void drawEntrega(bool lista) {
-    float x = ENTREGA_X, y = ENTREGA_Y, w = ENTREGA_W, h = ENTREGA_H;
-    float pulso = lista ? 0.5f + 0.5f * sinf(uiFrame * 0.12f) : 0;
-    rectG(x, y, w, h, G(lista ? 60 + (int)(pulso * 30) : 34), G(lista ? 36 : 22));
-    contorno(x, y, w, h, lista ? 4 : 2, G(lista ? 255 : 150));
-    // franja de aviso (rayas diagonales)
-    rect(x + 2, y + 2, w - 4, 10, G(22));
-    for (float xx = x + 4; xx < x + w - 10; xx += 14) lineQ(xx, y + 12, xx + 9, y + 2, 5, G(lista ? 235 : 130));
-    textS(x + (w - textWidth("ENTREGA", 2)) / 2, y + 20, 2, "ENTREGA", G(lista ? 255 : 190));
-    // flecha hacia abajo
-    float cx = x + w / 2, cy = y + 68;
-    rect(cx - 6, cy - 14, 12, 18, G(lista ? 245 : 120));
-    GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT0, 3);
-    GX_Position2f32(cx - 16, cy + 3);  GX_Color4u8(lista ? 245 : 120, lista ? 245 : 120, lista ? 245 : 120, 255);
-    GX_Position2f32(cx + 16, cy + 3);  GX_Color4u8(lista ? 245 : 120, lista ? 245 : 120, lista ? 245 : 120, 255);
-    GX_Position2f32(cx, cy + 22);      GX_Color4u8(lista ? 245 : 120, lista ? 245 : 120, lista ? 245 : 120, 255);
-    GX_End();
-}
-
-static void drawCursor(void) {
-    float x = curX, y = curY;
-    GXColor w = G(255), k = G(0);
-    // cruz con borde negro
-    rect(x - 11, y - 3, 22, 6, k); rect(x - 3, y - 11, 6, 22, k);
-    rect(x - 10, y - 2, 20, 4, w); rect(x - 2, y - 10, 4, 20, w);
-    rect(x - 2, y - 2, 4, 4, k);
-    if (!irValida) contorno(x - 13, y - 13, 26, 26, 1, GA(255, 140));
-}
-
-static int ordenDibujo(int *ord) {
-    int n = 0;
-    for (int i = 0; i < NUM_PIEZAS; i++) if (piezas[i].acoplada) ord[n++] = i;
-    for (int i = 0; i < NUM_PIEZAS; i++) if (!piezas[i].acoplada && i != agarrada) ord[n++] = i;
-    if (agarrada >= 0 && !piezas[agarrada].acoplada) ord[n++] = agarrada;
-    return n;
-}
-
-static int piezaBajoCursor(int margen) {
-    int ord[NUM_PIEZAS];
-    int n = ordenDibujo(ord);
-    for (int k = n - 1; k >= 0; k--) {
-        Pieza *p = &piezas[ord[k]];
-        int pw, ph;
-        GetPiezaSize(p, &pw, &ph);
-        if (curX >= p->x - margen && curX <= p->x + pw + margen && curY >= p->y - margen && curY <= p->y + ph + margen)
-            return ord[k];
-    }
-    return -1;
-}
-
-static void drawJuego(void) {
-    drawMesa();
-    drawHud();
-
-    // guias del bastidor
-    for (int i = 0; i < NUM_PIEZAS; i++) {
-        if (piezas[i].acoplada) continue;
-        int ox, oy;
-        GetPosicionExacta(i, baseX, baseY, &ox, &oy);
-        bool ok = requisitos(i, NULL);
-        if (guias) drawPieza(&piezas[i], 0, ox, oy, 1.0f, 2);
-        contorno(ox - 1, oy - 1, piezas[i].draw_w + 2, piezas[i].draw_h + 2, 1, G(ok ? 150 : 62));
-    }
-
-    bool lista = completa();
-    drawEntrega(lista);
-
-    int hover = (agarrada < 0) ? piezaBajoCursor(6) : -1;
-    int ord[NUM_PIEZAS];
-    int n = ordenDibujo(ord);
-    for (int k = 0; k < n; k++) {
-        Pieza *p = &piezas[ord[k]];
-        int pw, ph;
-        GetPiezaSize(p, &pw, &ph);
-        bool alzada = (ord[k] == agarrada);
-        drawPieza(p, p->rot, p->x + (alzada ? 5 : 3), p->y + (alzada ? 7 : 4), 1.0f, 1);
-        drawPieza(p, p->rot, p->x, p->y, 1.0f, 0);
-        if (p->flash > 0) contorno(p->x - 3, p->y - 3, pw + 6, ph + 6, 2, G(120 + p->flash * 6));
-        else if (ord[k] == hover || alzada) contorno(p->x - 3, p->y - 3, pw + 6, ph + 6, 1, GA(255, 190));
-    }
-
-    // mensajes y ayuda
-    if (msgT > 0) {
-        float w = textWidth(msg, 2) + 24;
-        rect(SW / 2 - w / 2, SH - 66, w, 22, GA(0, 200));
-        contorno(SW / 2 - w / 2, SH - 66, w, 22, 1, G(190));
-        textCenterS(SH - 62, 2, msg, G(255));
-    } else if (lista) {
-        textCenterS(SH - 62, 2, "ARMA COMPLETA: LLEVALA A LA ZONA DE ENTREGA", G(255));
-    }
-    textCenterS(SH - 44, 1.5f, "A: AGARRAR   B: GIRAR   1: PLANO   HOME: MENU", G(170));
-
-    // pieza bajo el cursor
-    int hp = (agarrada >= 0) ? agarrada : hover;
-    if (hp >= 0 && !piezas[hp].acoplada) {
-        textS(30, SH - 82, 1.5f, NOMBRES[hp], G(215));
-    }
-    drawCursor();
-}
-
-static void botonMenu(float y, const char *txt, bool sel) {
-    float x = 44, w = 320, h = 52;
-    rectG(x, y, w, h, G(sel ? 84 : 40), G(sel ? 44 : 22));
-    rectG(x, y, w, h / 2, GA(255, sel ? 40 : 18), GA(255, 4));
-    contorno(x, y, w, h, sel ? 3 : 2, G(sel ? 250 : 125));
-    if (sel) rect(x - 10, y, 6, h, G(250));
-    textS(x + 16, y + (h - 14) / 2, 2, txt, G(sel ? 255 : 205));
-}
-
-static void drawArmaPreview(float bx, float by, float f) {
-    for (int i = 0; i < NUM_PIEZAS; i++) {
-        int ox, oy;
-        GetPosicionExacta(i, 0, 0, &ox, &oy);
-        drawPieza(&piezas[i], 0, bx + ox * f + 3, by + oy * f + 4, f, 1);
-    }
-    for (int i = 0; i < NUM_PIEZAS; i++) {
-        int ox, oy;
-        GetPosicionExacta(i, 0, 0, &ox, &oy);
-        drawPieza(&piezas[i], 0, bx + ox * f, by + oy * f, f, 0);
-    }
-}
-
-static void fondoPantalla(void) {
-    rectG(0, 0, SW, SH, G(28), G(14));
-    for (int i = 0; i < 16; i++) rect((float)(i * 40), 0, 40, SH, (i & 1) ? GA(255, 5) : GA(0, 10));
-    contorno(18, 18, SW - 36, SH - 36, 3, G(225));
-    contorno(24, 24, SW - 48, SH - 48, 1, G(125));
-}
-
-static void drawMenu(void) {
-    fondoPantalla();
-    panel(36, 40, SW - 72, 70, 52, 26, 215, 2);
-    textS(52, 52, 3, "TALLER MECANICO B-N", G(250));
-    textS(52, 84, 2, "MESA DE ENSAMBLAJE // META: 5 ARMAS", G(175));
-
-    char dif[40];
-    snprintf(dif, sizeof(dif), "02. DIFICULTAD: %s", DIF_NOMBRES[dificultad]);
-    botonMenu(135, "01. JUGAR", opcionMenu == 0);
-    botonMenu(200, dif, opcionMenu == 1);
-    botonMenu(265, "03. COMO JUGAR", opcionMenu == 2);
-    botonMenu(330, "04. SALIR", opcionMenu == 3);
-
-    // ficha tecnica con el arma armada
-    float px = 394, py = 132, pw = 222, ph = 252;
-    panel(px, py, pw, ph, 36, 20, 180, 2);
-    textS(px + 14, py + 10, 2, "FICHA TECNICA", G(235));
-    rect(px + 14, py + 30, pw - 28, 2, G(140));
-    drawArmaPreview(px + 62, py + 100, 0.85f);
-    textS(px + 14, py + 156, 1.5f, "PIEZAS: 07", G(215));
-    textS(px + 14, py + 172, 1.5f, "ENTREGAS: 5", G(215));
-    char l[40];
-    snprintf(l, sizeof(l), "DIFICULTAD: %s", DIF_NOMBRES[dificultad]);
-    textS(px + 14, py + 188, 1.5f, l, G(215));
-    textS(px + 14, py + 204, 1.5f, dificultad == 0 ? "PIEZAS SIN GIRAR" : "PIEZAS GIRADAS", G(175));
-    textS(px + 14, py + 220, 1.5f, dificultad == 2 ? "SIN PLANO DE GUIA" : "CON PLANO DE GUIA", G(175));
-
-    textCenterS(SH - 62, 2, "APUNTA Y PULSA A PARA ELEGIR", G(215));
-    textCenterS(SH - 44, 1.5f, "CRUCETA O PUNTERO: ELEGIR   HOME: SALIR", G(150));
-    drawCursor();
-}
-
-static void drawAyuda(void) {
-    fondoPantalla();
-    panel(36, 40, SW - 72, 56, 52, 26, 215, 2);
-    textS(52, 56, 3, "COMO JUGAR", G(250));
-    static const char *L[] = {
-        "MANTEN A SOBRE UNA PIEZA Y ARRASTRALA",
-        "B GIRA LA PIEZA: SOLO ENCAJA EN HORIZONTAL",
-        "1 MUESTRA U OCULTA EL PLANO DE GUIA",
-        "ORDEN: BASE, INTERIOR, CARCASA, ACCESORIOS",
-        "CON EL ARMA COMPLETA, LLEVALA A ENTREGA",
-        "ARRASTRAR UNA PIEZA ENCAJADA MUEVE TODA",
-        "NUNCHUK: STICK MUEVE, Z AGARRA, C GIRA",
-        "CLASSIC: STICK, A AGARRA, B GIRA, Y PLANO",
-        "SIN PUNTERO: LA CRUCETA MUEVE EL CURSOR",
-    };
-    for (int i = 0; i < 9; i++) {
-        rect(52, 122 + i * 30, 6, 6, G(210));
-        textS(70, 118 + i * 30, 2, L[i], G(i < 6 ? 235 : 185));
-    }
-    textCenterS(SH - 62, 2, "A / B / 1: VOLVER", G(215));
-    drawCursor();
-}
-
-static void drawVictoria(void) {
-    fondoPantalla();
-    panel(36, 40, SW - 72, 80, 56, 28, 235, 3);
-    textCenterS(52, 3, "CONTRATO COMPLETADO", G(255));
-    textCenterS(88, 2, "5/5 ARMAS ENSAMBLADAS Y ENTREGADAS", G(205));
-
-    panel(60, 140, 330, 230, 36, 20, 190, 2);
-    textS(76, 152, 2, "TIEMPOS", G(235));
-    rect(76, 174, 298, 2, G(140));
-    for (int i = 0; i < META_ARMAS; i++) {
-        char t[16], l[32];
-        fmtTiempo(t, sizeof(t), tiempos[i]);
-        snprintf(l, sizeof(l), "ARMA %d   %s", i + 1, t);
-        textS(76, 188 + i * 24, 2, l, G(215));
-    }
-    char t[16], l[40];
-    fmtTiempo(t, sizeof(t), msTotal());
-    rect(76, 312, 298, 2, G(140));
-    snprintf(l, sizeof(l), "TOTAL     %s", t);
-    textS(76, 326, 2, l, G(255));
-
-    unsigned seg = (unsigned)(msTotal() / 1000);
-    const char *rango = (seg <= 120) ? "S" : (seg <= 200) ? "A" : (seg <= 320) ? "B" : "C";
-    panel(420, 140, 180, 230, 36, 20, 190, 2);
-    textCenterS(152, 2, "RANGO", G(235));
-    {   // letra grande centrada en el panel de la derecha
-        float s = 14, w = textWidth(rango, s);
-        textS(510 - w / 2, 200, s, rango, G(255));
-    }
-    snprintf(l, sizeof(l), "DIF: %s", DIF_NOMBRES[dificultad]);
-    textS(510 - textWidth(l, 1.5f) / 2, 330, 1.5f, l, G(185));
-
-    textCenterS(SH - 78, 2, "A / +: NUEVO CONTRATO DE 5 ARMAS", G(255));
-    textCenterS(SH - 54, 2, "B: VOLVER AL MENU PRINCIPAL", G(185));
-    drawCursor();
-}
-
-// ------------------------------------------------------------------
-//  Logica
-// ------------------------------------------------------------------
-static bool enRect(float x, float y, float w, float h) {
-    return curX >= x && curX <= x + w && curY >= y && curY <= y + h;
-}
-
-static void actualizarMenu(const Entrada *in) {
-    if (in->arriba && opcionMenu > 0) opcionMenu--;
-    if (in->abajo && opcionMenu < 3) opcionMenu++;
-    if (irValida) {
-        for (int i = 0; i < 4; i++)
-            if (enRect(44, 135 + i * 65, 320, 52)) opcionMenu = i;
-    }
-    if (in->home) exit(0);
-    if (in->confirmar || in->izq || in->der) {
-        if (opcionMenu == 0 && in->confirmar) iniciarContrato();
-        else if (opcionMenu == 1) dificultad = (dificultad + (in->izq ? 2 : 1)) % 3;
-        else if (opcionMenu == 2 && in->confirmar) estado = S_AYUDA;
-        else if (opcionMenu == 3 && in->confirmar) exit(0);
-    }
-}
-
-static void actualizarJuego(const Entrada *in) {
-    uiFrame++;
-    if (msgT > 0) msgT--;
-    for (int i = 0; i < NUM_PIEZAS; i++) if (piezas[i].flash > 0) piezas[i].flash--;
-
-    if (in->home) { estado = S_MENU; return; }
-    if (in->plano) guias = !guias;
-
-    // girar la pieza agarrada o la que esta bajo el cursor (alrededor de su centro)
-    if (in->girar) {
-        int i = (agarrada >= 0) ? agarrada : piezaBajoCursor(6);
-        if (i >= 0 && !piezas[i].acoplada) {
-            int w0, h0, w1, h1;
-            GetPiezaSize(&piezas[i], &w0, &h0);
-            piezas[i].rot = !piezas[i].rot;
-            GetPiezaSize(&piezas[i], &w1, &h1);
-            piezas[i].x += (w0 - w1) / 2;
-            piezas[i].y += (h0 - h1) / 2;
-            limitarPieza(&piezas[i]);
-            if (i == agarrada) { offX = (int)curX - piezas[i].x; offY = (int)curY - piezas[i].y; }
-        }
-    }
-
-    if (in->agarrar && agarrada < 0) {
-        int i = piezaBajoCursor(6);
-        if (i >= 0) {
-            agarrada = i;
-            offX = (int)curX - piezas[i].x;
-            offY = (int)curY - piezas[i].y;
-        }
-    }
-
-    if (agarrada >= 0 && in->agarrarMant) {
-        Pieza *p = &piezas[agarrada];
-        int dx = ((int)curX - offX) - p->x;
-        int dy = ((int)curY - offY) - p->y;
-        if (p->acoplada) {                     // mover toda el arma
-            baseX += dx; baseY += dy;
-            limitarBase();
-            colocarAcopladas();
-        } else {
-            p->x += dx; p->y += dy;
-            limitarPieza(p);
-            int ox, oy;
-            GetPosicionExacta(agarrada, baseX, baseY, &ox, &oy);
-            if (abs(p->x - ox) <= 18 && abs(p->y - oy) <= 18) {
-                const char *falta = NULL;
-                if (p->rot != 0) {
-                    setMsg("GIRA LA PIEZA CON B");
-                } else if (!requisitos(agarrada, &falta)) {
-                    setMsg(falta);
-                } else {
-                    p->x = ox; p->y = oy;
-                    p->acoplada = 1;
-                    p->flash = 14;
-                    agarrada = -1;
-                    if (completa()) setMsg("ARMA COMPLETA!");
-                    else setMsg("PIEZA ENCAJADA");
-                }
-            }
-        }
-    } else if (agarrada >= 0 && !in->agarrarMant) {
-        if (completa()) {
-            Pieza *p = &piezas[agarrada];
-            int pw, ph;
-            GetPiezaSize(p, &pw, &ph);
-            int cx = p->x + pw / 2, cy = p->y + ph / 2;
-            if (cx >= ENTREGA_X && cx <= ENTREGA_X + ENTREGA_W && cy >= ENTREGA_Y && cy <= ENTREGA_Y + ENTREGA_H) {
-                tiempos[armasEntregadas] = msActual();
-                armasEntregadas++;
-                agarrada = -1;
-                if (armasEntregadas >= META_ARMAS) estado = S_VICTORIA;
-                else nuevaArma();
-                return;
-            }
-        }
-        agarrada = -1;
-    }
-}
-
-int main(void) {
-    initVideo();
-
-    WPAD_Init();
-    step("4 - WPAD_Init listo");
-    WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
-    WPAD_SetVRes(WPAD_CHAN_0, SW, SH);
-    step("5 - puntero listo");
-
-    GenerarPiezas();
-    srand((unsigned)gettime());
-
-    int frames = 0;
-    Entrada in;
-    while (1) {
-        leerEntrada(&in);
-        frames++;
-        if (frames < 45) { memset(&in, 0, sizeof(in)); }   // ignora el boton con el que se abrio el juego
-        uiFrame++;
-
-        switch (estado) {
-        case S_MENU:
-            actualizarMenu(&in);
-            if (estado == S_MENU) drawMenu(); else if (estado == S_AYUDA) drawAyuda(); else drawJuego();
-            break;
-        case S_AYUDA:
-            if (in.confirmar || in.girar || in.home || in.plano) estado = S_MENU;
-            drawAyuda();
-            break;
-        case S_JUEGO:
-            actualizarJuego(&in);
-            if (estado == S_JUEGO) drawJuego(); else if (estado == S_MENU) drawMenu(); else drawVictoria();
-            break;
-        case S_VICTORIA:
-            if (in.confirmar) iniciarContrato();
-            else if (in.girar || in.home) estado = S_MENU;
-            if (estado == S_VICTORIA) drawVictoria(); else if (estado == S_MENU) drawMenu(); else drawJuego();
-            break;
-        }
-        present();
-    }
-    return 0;
-}
+static bool req
